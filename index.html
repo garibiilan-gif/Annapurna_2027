@@ -234,6 +234,13 @@
   .fl-steps li.done { color: var(--ink); }
   .fl-done { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-weight: 600; color: var(--ink); }
   .fl-cand.sel { border-color: var(--accent); }
+  .fl-ocr-imgs { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+  .fl-thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 10px; }
+  .fl-thumb { position: relative; margin: 0; }
+  .fl-thumb img { display: block; height: 130px; max-width: 220px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line); }
+  .fl-thumb figcaption { position: absolute; left: 6px; top: 6px; background: var(--accent); color: #fff; font-weight: 700; font-size: .8rem; border-radius: 999px; min-width: 22px; text-align: center; padding: 1px 6px; }
+  .fl-thumb-btns { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 3px; }
+  .fl-thumb-btns .fl-rm { padding: 2px 7px; line-height: 1.2; }
   .fl-warn { grid-column: 1 / -1; margin: 0; color: var(--accent); font-weight: 600; font-size: .9rem; }
   .fl-ocr-head input.need { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194,65,12,.3); }
   .fl-pick-row { flex-direction: row !important; align-items: center; gap: 6px !important; grid-column: 1 / -1; }
@@ -406,13 +413,13 @@
       <div id="fl-steps"></div>
       <div id="fl-drop" class="fl-drop" tabindex="0" title="Paste (Ctrl+V or ⌘V), drag or choose a screenshot of the flight you want. The text is read on this device; the image isn't uploaded anywhere.">
         <div class="fl-drop-icon" aria-hidden="true">🖼️</div>
-        <b class="fl-drop-title" id="fl-drop-title">Drag a screenshot of your outbound flight here</b>
+        <b class="fl-drop-title" id="fl-drop-title">Drag the screenshots of your outbound flight here</b>
         <div class="fl-drop-ways">
           <span><kbd>Ctrl</kbd>+<kbd>V</kbd> to paste <small>(⌘V on Mac)</small></span>
           <span class="fl-drop-or">or</span>
-          <label class="fl-btn" title="Opens a file picker to choose one or more screenshots, or your photo library on a phone.">Choose a screenshot<input type="file" id="fl-file" accept="image/*" hidden></label>
+          <label class="fl-btn" title="Opens a file picker to choose one or more screenshots, or your photo library on a phone.">Choose screenshots<input type="file" id="fl-file" accept="image/*" multiple hidden></label>
         </div>
-        <small class="fl-drop-note">First the outbound flight, then the return flight. The times are read on this device and filled in below for you to check. Nothing is uploaded.</small>
+        <small class="fl-drop-note">First the outbound flight, then the return flight. If the details need scrolling, add one screenshot per part, in order. The times are read on this device and filled in below for you to check. Nothing is uploaded.</small>
         <div class="fl-drop-over" aria-hidden="true">Drop the screenshot to read it</div>
       </div>
       <p id="ocr-status" class="hint" hidden></p>
@@ -1371,7 +1378,8 @@ $f("fl-form").addEventListener("submit", e => {
 /* ---------- Flights from a screenshot: OCR in the browser (Tesseract.js), then a review list ---------- */
 /* The image never leaves the device; only the OCR engine and its English data are downloaded (once, then cached). */
 /* Two-step input: the outbound flight first, then the return flight. Each is read from one screenshot and approved by hand. */
-const W = { step: "out", outRow: null, outS: null, S: null, busy: false };
+const W = { step: "out", outRow: null, outS: null, S: null, busy: false, items: [] };   // items: this step's screenshots, top to bottom
+let qid = 0;
 const TESS_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 let tessLoad = null;
 const loadTess = () => tessLoad || (tessLoad = new Promise((ok, fail) => {
@@ -1406,7 +1414,9 @@ async function prepImage(blob, thr = 0) {
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 /* Reads flight legs (departure → arrival, with +1 day markers), stops and prices out of OCR text */
 function parseFlights(raw) {
-  const text = raw.replace(/[–—−]/g, "-").replace(/(\d)\s*[:.;]\s*(\d{2})/g, "$1:$2");
+  /* raw is the text of one screenshot, or a list with one text per screenshot (the parts of one flight, top to bottom) */
+  const parts = (Array.isArray(raw) ? raw : [raw]).map(r => r.replace(/[–—−]/g, "-").replace(/(\d)\s*[:.;]\s*(\d{2})/g, "$1:$2").replace(/\b(\d{1,2}\s+)0ct\b/gi, "$1Oct"));
+  const text = parts.join("\n");
   const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
   const timeRe = /\b([01]?\d|2[0-3]):([0-5]\d)(?:\s*([ap])\.?\s*m\b\.?)?(\s*[+*]\s*([1-3lI])\b)?/gi;
   /* OCR often drops the colon ("0630"); four-digit times count only on lines that already look like a flight row */
@@ -1436,24 +1446,38 @@ function parseFlights(raw) {
   };
   /* Itinerary layout ("11:40 Tel Aviv (TLV)", "20:20 Delhi (DEL)", the date at the right): the whole flight is one leg,
      from the first take-off to the last landing. A time with no date of its own takes the date before it. */
-  const evs = [];
-  lines.forEach((l, i) => {
-    const m = /\b([01]?\d|2[0-3]):([0-5]\d)\b[^()]*\(([A-Z]{3})\)/.exec(l);
-    if (m) evs.push({ i, t: `${m[1].padStart(2, "0")}:${m[2]}`, code: m[3] });
-  });
-  if (evs.length >= 2) {
-    const dateRe = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b/i;
-    evs.forEach((e, k) => {
-      const m = dateRe.exec(lines.slice(e.i, k + 1 < evs.length ? evs[k + 1].i : lines.length).join(" "));
-      e.iso = m ? isoOf(+m[1], MONTHS.indexOf(m[2].slice(0, 3).toLowerCase())) : "";
+  const dateRe = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b/i;
+  /* the times of one screenshot, each with the date written beside it */
+  const eventsOf = ptxt => {
+    const ls = ptxt.split(/\n+/).map(l => l.trim()).filter(Boolean), e = [];
+    ls.forEach((l, i) => {
+      const m = /\b([01]?\d|2[0-3]):([0-5]\d)\b[^()\[\]{}]*[(\[{]([A-Z]{3})[)\]}]/.exec(l);
+      if (m) e.push({ i, t: `${m[1].padStart(2, "0")}:${m[2]}`, code: m[3] });
     });
+    e.forEach((x, k) => {
+      const m = dateRe.exec(ls.slice(x.i, k + 1 < e.length ? e[k + 1].i : ls.length).join(" "));
+      x.iso = m ? isoOf(+m[1], MONTHS.indexOf(m[2].slice(0, 3).toLowerCase())) : "";
+    });
+    return e;
+  };
+  /* Screenshots are joined top to bottom; legs shown at the bottom of one and the top of the next count once */
+  let evs = [];
+  const key = x => x.t + x.code;
+  for (const B of parts.map(eventsOf)) {
+    let m = Math.min(evs.length, B.length);
+    while (m > 0 && !evs.slice(-m).every((x, k) => key(x) === key(B[k]))) m--;
+    for (let k = 0; k < m; k++) { const x = evs[evs.length - m + k]; x.iso = x.iso || B[k].iso; }
+    evs = evs.concat(B.slice(m));
+  }
+  if (evs.length >= 2) {
     let prev = evs.find(e => e.iso)?.iso || "";
     evs.forEach(e => { e.iso = e.iso || prev; prev = e.iso; });
     const first = evs[0], last = evs[evs.length - 1];
     const gap = first.iso && last.iso ? Math.round((parseISO(last.iso) - parseISO(first.iso)) / 864e5) : 0;
-    const stops = Math.max((text.match(/layover/gi) || []).length, Math.floor(evs.length / 2) - 1);
+    const stops = Math.max(...parts.map(p => (p.match(/layover/gi) || []).length), Math.ceil(evs.length / 2) - 1);
     return { legs: [{ dep: first.t, arr: last.t, plus: Math.max(0, gap), stops, price: pricesIn(text)[0] ?? null,
-        src: `${first.t} … ${last.t}`, codes: [first.code, last.code] }],
+        src: `${first.t} … ${last.t}`, codes: [first.code, last.code], odd: evs.length % 2 === 1 }],
+      nEvents: evs.length,
       prices: pricesIn(text), dates: [...new Set([first.iso, last.iso].filter(Boolean))], itinDep: first.iso, mode: "out" };
   }
   const legs = [];
@@ -1498,11 +1522,13 @@ function ocrCandidates(S) {
   /* An itinerary screenshot that doesn't start or end at Kathmandu is missing the leg that matters: leave that time blank */
   const wrongEnd = leg => leg.codes && leg.codes[1] !== "KTM" ? leg.codes[1] : "";
   const wrongStart = leg => leg.codes && leg.codes[0] !== "KTM" ? leg.codes[0] : "";
+  /* An odd number of times means one was missed (usually the first); the take-off time is then left blank to type in */
+  const oddWarn = "The reader found an odd number of flight times in this screenshot, so one was missed (usually the first take-off). That time was left blank: check it against the image and type it.";
   L.forEach(leg => c.push(S.mode === "out"
-    ? { off: takeoff(leg), arr: wrongEnd(leg) ? "" : landing(leg), dep: fallDep, home: "", stops: leg.stops ?? 1, src: [leg],
-        warn: wrongEnd(leg) && `This screenshot ends in ${wrongEnd(leg)}, not Kathmandu, so the landing time in Kathmandu wasn't filled in. Scroll the flight details until the last leg is visible and paste again, or type the landing time.` }
-    : { off: "", arr: fallArr, dep: wrongStart(leg) ? "" : leaving(leg), home: homeLand(leg), stops: leg.stops ?? 1, src: [leg],
-        warn: wrongStart(leg) && `This screenshot starts in ${wrongStart(leg)}, not Kathmandu, so the take-off time from Kathmandu wasn't filled in. Scroll the flight details to the first leg and paste again, or type the time.` }));
+    ? { off: leg.odd ? "" : takeoff(leg), arr: wrongEnd(leg) ? "" : landing(leg), dep: fallDep, home: "", stops: leg.stops ?? 1, src: [leg],
+        warn: wrongEnd(leg) ? `This screenshot ends in ${wrongEnd(leg)}, not Kathmandu, so the landing time in Kathmandu wasn't filled in. Scroll the flight details until the last leg is visible and paste again, or type the landing time.` : leg.odd && oddWarn }
+    : { off: "", arr: fallArr, dep: wrongStart(leg) || leg.odd ? "" : leaving(leg), home: homeLand(leg), stops: leg.stops ?? 1, src: [leg],
+        warn: wrongStart(leg) ? `This screenshot starts in ${wrongStart(leg)}, not Kathmandu, so the take-off time from Kathmandu wasn't filled in. Scroll the flight details to the first leg and paste again, or type the time.` : leg.odd && oddWarn }));
   /* A price printed on a flight's own row wins; otherwise prices go to the options in reading order */
   const rowPrices = L.some(l => l.price != null);
   c.forEach((x, k) => x.price = (rowPrices ? x.src.map(l => l.price).find(p => p != null) : S.prices[k]) ?? "");
@@ -1514,10 +1540,10 @@ const escHtml = s => s.replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">"
 /* The screenshot being checked: its image, the date, and the flights read from it (usually one) */
 function sheetHtml(S) {
   const out = S.mode === "out", word = out ? "outbound" : "return";
-  const img = `<img class="fl-ocr-img" src="${S.img}" alt="Your ${word} flight screenshot, to check the values below against">`;
+  const img = `<div class="fl-ocr-imgs">${S.items.map((it, i) => `<img class="fl-ocr-img" src="${it.img}" alt="Your ${word} flight, screenshot ${i + 1} of ${S.items.length}, to check the values below against">`).join("")}</div>`;
   if (S.reading) return `<section class="fl-sheet">${img}</section>`;
   if (S.error) return `<section class="fl-sheet">${img}<p class="fl-err">${S.error}</p>
-    <div class="fl-links"><button type="button" class="fl-btn ghost" id="w-drop" title="Removes this image so you can paste another.">Remove this screenshot</button></div></section>`;
+    <div class="fl-links"><button type="button" class="fl-btn ghost" id="w-drop" title="Goes back to the screenshots so you can change them and read again.">Back to the screenshots</button></div></section>`;
   const c = ocrCandidates(S);
   if (!c.length) c.push({ off: "", arr: "", dep: "", home: "", stops: 1, price: "", src: [] });
   const sel = Math.min(S.sel, c.length - 1);
@@ -1558,12 +1584,24 @@ function renderOcr() {
   $f("fl-steps").innerHTML = `<ol class="fl-steps">
     <li class="${W.step === "out" ? "on" : ""}${W.outRow ? " done" : ""}">1 · Outbound flight${W.outRow ? " ✓" : ""}</li>
     <li class="${W.step === "ret" ? "on" : ""}">2 · Return flight</li></ol>`;
-  $f("fl-drop-title").textContent = `Drag a screenshot of your ${W.step === "out" ? "outbound" : "return"} flight here`;
+  const word = W.step === "out" ? "outbound" : "return";
+  $f("fl-drop-title").textContent = `Drag the screenshots of your ${word} flight here`;
   const box = $f("fl-ocr");
-  if (!W.S && !W.outRow) { box.hidden = true; box.innerHTML = ""; return; }
+  if (!W.S && !W.outRow && !W.items.length) { box.hidden = true; box.innerHTML = ""; return; }
   const done = W.outRow ? `<p class="fl-done">✓ Outbound approved: lands in Kathmandu ${escHtml(W.outRow.arr.replace("T", " "))}${W.outRow.stops ? ` · ${plural(+W.outRow.stops, "stop")}` : ""}
       <button type="button" class="fl-btn ghost" id="w-change" title="Goes back to the outbound flight to edit it.">Change</button></p>` : "";
-  box.innerHTML = done + (W.S ? sheetHtml(W.S) : `<p class="hint">Now paste or drop the screenshot of your return flight.</p>`);
+  const n = W.items.length;
+  const thumbs = `<div class="fl-thumbs">${W.items.map((it, i) => `<figure class="fl-thumb"><img src="${it.img}" alt="Screenshot ${i + 1} of ${n}">
+      <figcaption>${i + 1}</figcaption>
+      <span class="fl-thumb-btns">
+        ${i ? `<button type="button" class="fl-rm" data-qmv="${it.id}" data-dir="-1" aria-label="Move screenshot ${i + 1} earlier" title="Moves it up in the order.">◀</button>` : ""}
+        <button type="button" class="fl-rm" data-qrm="${it.id}" aria-label="Remove screenshot ${i + 1}" title="Takes this screenshot out.">✕</button>
+        ${i < n - 1 ? `<button type="button" class="fl-rm" data-qmv="${it.id}" data-dir="1" aria-label="Move screenshot ${i + 1} later" title="Moves it down in the order.">▶</button>` : ""}
+      </span></figure>`).join("")}</div>
+    <div class="fl-links"><b>${plural(n, "screenshot")} of your ${word} flight</b>
+      <button type="button" class="fl-btn" id="w-read" title="Joins the screenshots top to bottom and reads them as one flight. Add every part first.">That's all of it – read the screenshots</button></div>
+    <p class="hint">Add the parts in order, from the first leg to the last. They are read together as one flight, so a flight with several legs can be given in pieces.</p>`;
+  box.innerHTML = done + (W.S ? sheetHtml(W.S) : n ? thumbs : `<p class="hint">Now paste or drop the screenshots of your return flight.</p>`);
   box.hidden = false;
 }
 
@@ -1591,13 +1629,23 @@ function mergeLegs(A, B) {
   return merged.filter((x, k) => !(close(x, merged[k - 1]) && !A.includes(x)));
 }
 
-async function readShot(blob) {
-  if (W.busy || !blob || !/^image\//.test(blob.type)) return;
+/* Screenshots wait in W.items until "read" is pressed; changing the set discards the reading made from it */
+function addShots(blobs) {
+  if (W.busy) return;
+  const imgs = [...blobs].filter(b => b && /^image\//.test(b.type));
+  if (!imgs.length) return;
+  imgs.forEach(b => W.items.push({ id: ++qid, blob: b, img: URL.createObjectURL(b) }));
+  W.S = null;
+  renderOcr();
+  $f("fl-ocr").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function readItems() {
+  if (W.busy || !W.items.length) return;
   W.busy = true;
-  const mode = W.step;
-  if (W.S) URL.revokeObjectURL(W.S.img);
+  const mode = W.step, items = W.items;
   if (mode === "out") W.outS = null;
-  const S = { img: URL.createObjectURL(blob), reading: true, legs: [], prices: [], mode, out: "", ret: "", text: "", dateNote: "", sel: 0, edit: null };
+  const S = { items, reading: true, legs: [], prices: [], mode, out: "", ret: "", text: "", dateNote: "", sel: 0, edit: null };
   W.S = S;
   renderOcr();
   const st = $f("ocr-status");
@@ -1607,23 +1655,41 @@ async function readShot(blob) {
   let worker;
   try {
     const T = await loadTess();
-    let pass = 1;
+    let pass = 1, cur = 1;
     worker = await T.createWorker("eng", 1, {
-      logger: m => m.status === "recognizing text" && say(`Reading the screenshot, pass ${pass} of 2… ${Math.round(m.progress * 100)}%`)
+      logger: m => m.status === "recognizing text" && say(`Reading ${items.length > 1 ? `screenshot ${cur} of ${items.length}, ` : "the screenshot, "}pass ${pass}${pass > 2 ? " (a closer look)" : " of 2"}… ${Math.round(m.progress * 100)}%`)
     });
     await worker.setParameters({ tessedit_pageseg_mode: "6" });   // one block of text: keeps each flight row on one line
-    /* Two passes (plain grey, then high contrast) miss different rows; their flights are merged in reading order */
-    const texts = [];
-    for (pass = 1; pass <= 2; pass++) texts.push((await worker.recognize(await prepImage(blob, pass === 1 ? 0 : 160))).data.text || "");
-    const [a, b] = texts.map(parseFlights), p = a;
-    p.legs = mergeLegs(a.legs, b.legs);
-    if (b.prices.length > a.prices.length) p.prices = b.prices;
-    if (!a.dates.length) p.dates = b.dates;
+    /* Two passes (plain grey, then high contrast) miss different rows; their flights are merged in reading order.
+       A flight-details itinerary that still looks incomplete (a time missing, or no date) gets two more passes in
+       "columns of text" mode, and the best reading wins. */
+    const texts = [], res = [];
+    const itinDone = () => res.some(r => r.nEvents >= 2 && r.nEvents % 2 === 0 && r.itinDep);
+    for (pass = 1; pass <= 4; pass++) {
+      if (pass > 2 && (!res.some(r => r.nEvents) || itinDone())) break;
+      if (pass === 3) await worker.setParameters({ tessedit_pageseg_mode: "4" });
+      const t = [];   // one text per screenshot, in order
+      for (cur = 1; cur <= items.length; cur++) t.push((await worker.recognize(await prepImage(items[cur - 1].blob, pass % 2 ? 0 : 160))).data.text || "");
+      texts.push(t);
+      res.push(parseFlights(t));
+    }
+    let p;
+    if (res.some(r => r.nEvents)) {
+      const rank = r => (r.nEvents >= 2 && r.nEvents % 2 === 0 ? 100 : 0) + (r.itinDep ? 50 : 0) + r.nEvents;
+      p = [...res].filter(r => r.nEvents).sort((x, y) => rank(y) - rank(x))[0];
+      if (!p.itinDep) p.itinDep = res.find(r => r.itinDep)?.itinDep || "";
+    } else {
+      const [a, b] = res;
+      p = a;
+      p.legs = mergeLegs(a.legs, b.legs);
+      if (b.prices.length > a.prices.length) p.prices = b.prices;
+      if (!a.dates.length) p.dates = b.dates;
+    }
     const d = p.dates;
-    const dep = a.itinDep || b.itinDep;   // itinerary layout: the date the flight takes off
+    const dep = p.itinDep;   // itinerary layout: the date the flight takes off
     if (mode === "out") S.out = dep || d[0] || S.out; else S.ret = dep || d[1] || d[0] || S.ret;
-    Object.assign(S, { legs: p.legs, prices: p.prices, text: texts[0] });
-    S.dateNote = d.length ? "The date was read from the screenshot. Check it."
+    Object.assign(S, { legs: p.legs, prices: p.prices, text: texts.map(t => t.map((x, i) => (t.length > 1 ? `[screenshot ${i + 1}]\n` : "") + x).join("\n")).join("\n----- next reading -----\n") });
+    S.dateNote = d.length || dep ? "The date was read from the screenshot. Check it."
       : `No date could be read from the screenshot. Pick the day this flight ${mode === "out" ? "leaves home" : "leaves Kathmandu"}: the times fill in after that.`;
     S.reading = false;
     say("");
@@ -1638,9 +1704,8 @@ async function readShot(blob) {
   }
 }
 
-/* One screenshot per step: if several are given, the first is used */
-const firstImage = files => [...files].find(f => /^image\//.test(f.type));
-$f("fl-file").addEventListener("change", e => { readShot(firstImage(e.target.files)); e.target.value = ""; });
+/* Any number of screenshots per step: they wait until "read the screenshots" is pressed */
+$f("fl-file").addEventListener("change", e => { addShots(e.target.files); e.target.value = ""; });
 const drop = $f("fl-drop");
 const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { if (!hasFiles(e)) return; e.preventDefault(); drop.classList.add("over"); }));
@@ -1654,17 +1719,17 @@ document.addEventListener("drop", e => {
   dragDepth = 0; document.body.classList.remove("drag-img"); drop.classList.remove("over");
   if ($f("tab-flights").hidden || !hasFiles(e)) return;
   e.preventDefault();
-  readShot(firstImage(e.dataTransfer.files));
+  addShots(e.dataTransfer.files);
 });
 /* Enter or Space on the focused box opens the file picker */
 drop.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target === drop) { e.preventDefault(); $f("fl-file").click(); } });
 /* Ctrl+V / ⌘V anywhere on the Flights tab takes an image from the clipboard */
 document.addEventListener("paste", e => {
   if ($f("tab-flights").hidden) return;
-  const item = [...(e.clipboardData?.items || [])].find(i => i.kind === "file" && /^image\//.test(i.type));
-  if (!item) return;
+  const items = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && /^image\//.test(i.type));
+  if (!items.length) return;
   e.preventDefault();
-  readShot(item.getAsFile());
+  addShots(items.map(i => i.getAsFile()));
 });
 $f("fl-ocr").addEventListener("change", e => {
   const S = W.S, t = e.target;
@@ -1685,9 +1750,10 @@ function flAdded(n) {
   flAdded.t = setTimeout(() => note.hidden = true, 6000);
   $f("fl-yours").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+const dropItems = list => list.forEach(it => URL.revokeObjectURL(it.img));
 function resetWizard() {
-  [W.S, W.outS].forEach(s => s && URL.revokeObjectURL(s.img));
-  Object.assign(W, { step: "out", outRow: null, outS: null, S: null });
+  dropItems(W.items); if (W.outS) dropItems(W.outS.items);
+  Object.assign(W, { step: "out", outRow: null, outS: null, S: null, items: [] });
   renderOcr();
 }
 /* Approving the outbound flight keeps it and moves on; approving the return flight adds the whole trip */
@@ -1700,7 +1766,7 @@ function approveStep() {
   if (S.mode === "out") {
     if (!parseLocal(v("arr"))) return fail("Enter the date and time the flight lands in Kathmandu.");
     S.edit = { off: v("off"), arr: v("arr"), stops: v("stops"), price: v("price") };
-    Object.assign(W, { outRow: { ...S.edit }, outS: S, S: null, step: "ret" });
+    Object.assign(W, { outRow: { ...S.edit }, outS: S, S: null, step: "ret", items: [] });
     renderOcr();
     $f("fl-drop").scrollIntoView({ behavior: "smooth", block: "center" });
     return;
@@ -1716,10 +1782,21 @@ $f("fl-ocr").addEventListener("click", e => {
   const S = W.S;
   if (e.target.id === "w-approve") return approveStep();
   if (e.target.id === "w-cancel") return resetWizard();
-  if (e.target.id === "w-drop") { if (S) URL.revokeObjectURL(S.img); W.S = null; return renderOcr(); }
+  if (e.target.id === "w-read") return readItems();
+  if (e.target.id === "w-drop") { W.S = null; return renderOcr(); }
   if (e.target.id === "w-change") {
-    if (W.S) URL.revokeObjectURL(W.S.img);
-    Object.assign(W, { S: W.outS, outS: null, outRow: null, step: "out" });
+    if (W.busy) return;
+    dropItems(W.items);   // the return screenshots waiting so far
+    Object.assign(W, { S: W.outS, items: W.outS.items, outS: null, outRow: null, step: "out" });
+    return renderOcr();
+  }
+  const qrm = e.target.closest("[data-qrm]"), qmv = e.target.closest("[data-qmv]");
+  if ((qrm || qmv) && !W.busy) {
+    const id = +(qrm || qmv).dataset[qrm ? "qrm" : "qmv"], i = W.items.findIndex(it => it.id === id);
+    if (i < 0) return;
+    if (qrm) URL.revokeObjectURL(W.items.splice(i, 1)[0].img);
+    else { const j = i + +qmv.dataset.dir; if (j >= 0 && j < W.items.length) [W.items[i], W.items[j]] = [W.items[j], W.items[i]]; }
+    W.S = null;
     return renderOcr();
   }
   const rm = e.target.closest("[data-rm]");
