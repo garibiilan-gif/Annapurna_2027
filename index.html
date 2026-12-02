@@ -1152,7 +1152,7 @@ function flLinks() {
     ? `<a class="fl-btn${i ? " ghost" : ""}" href="${url}" target="_blank" rel="noopener" title="Opens ${name} in a new tab searching ${from} ⇄ Kathmandu, ${fmtShort(parseISO(FL.out))} – ${fmtShort(parseISO(FL.ret))}, ${plural(adults, "adult")}. Nothing is booked.">Search ${name} ↗</a>`
     : `<span class="fl-btn${i ? " ghost" : ""}" aria-disabled="true" title="${why}">Search ${name} ↗</span>`).join("")
     + (why ? `<p class="fl-err" style="flex-basis:100%;margin:0">${why}</p>` : "")
-    + (early ? `<p class="hint" style="flex-basis:100%;margin:0">⏳ Airlines open bookings about 11 months ahead, so these dates go on sale around ${fmtDate(new Date(parseISO(FL.ret).getTime() - 330 * 864e5))}. Until then the sites show the route but few or no flights; prices from the same dates a year earlier give a rough idea.</p>` : "");
+    + (early ? `<p class="hint" style="flex-basis:100%;margin:0">⏳ Airlines open bookings about 11 months ahead, so these dates go on sale around ${(() => { const r = parseISO(FL.ret); return fmtDate(new Date(r.getFullYear(), r.getMonth(), r.getDate() - 330)); })()}. Until then the sites show the route but few or no flights; prices from the same dates a year earlier give a rough idea.</p>` : "");
 }
 
 function flPlan() {
