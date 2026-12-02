@@ -226,14 +226,13 @@
   .fl-ocr-img { display: block; max-width: 100%; max-height: 260px; margin: 10px 0 4px; border-radius: 8px; border: 1px solid var(--line); object-fit: contain; }
   .fl-pick { color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; }
   .fl-ocr { background: var(--snow); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
-  .fl-sheet + .fl-sheet { border-top: 2px solid var(--line); margin-top: 14px; padding-top: 10px; }
-  .fl-sheet-title { margin: 0; font-size: 1rem; color: var(--ink); }
-  .fl-queue { margin: 0 0 14px; }
-  .fl-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-  .fl-thumb { position: relative; margin: 0; }
-  .fl-thumb img { display: block; height: 90px; max-width: 160px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
-  .fl-thumb .fl-rm { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 1; }
-  .fl-btn[disabled] { opacity: .5; cursor: not-allowed; }
+  .fl-steps { display: flex; gap: 8px; flex-wrap: wrap; list-style: none; margin: 0 0 12px; padding: 0; }
+  .fl-steps li { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: .85rem; font-weight: 600; color: var(--muted); }
+  .fl-steps li.on { border-color: var(--accent); color: var(--accent); background: var(--snow); }
+  .fl-steps li.done { color: var(--ink); }
+  .fl-done { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-weight: 600; color: var(--ink); }
+  .fl-cand.sel { border-color: var(--accent); }
+  .fl-pick-row { flex-direction: row !important; align-items: center; gap: 6px !important; grid-column: 1 / -1; }
   .fl-ocr-head { display: flex; gap: 10px 14px; flex-wrap: wrap; }
   .fl-ocr-head label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 600; color: var(--muted);
     text-transform: uppercase; letter-spacing: .04em; }
@@ -399,19 +398,19 @@
 
     <div class="card fl-card">
       <h2>Check flights against the trek</h2>
-      <p class="hint" style="margin:0 0 10px">Found flights you like? Give the app a screenshot of the results, or type the times into the form below the box, as shown on the booking site.</p>
-      <div id="fl-drop" class="fl-drop" tabindex="0" title="Paste (Ctrl+V or ⌘V), drag or choose one or more screenshots of flight results. The text is read on this device; the image isn't uploaded anywhere.">
+      <p class="hint" style="margin:0 0 10px">Found the flights you want? Give the app a screenshot of your outbound flight, approve what it read, then do the same for your return flight. Or type the times into the form below the box, as shown on the booking site.</p>
+      <div id="fl-steps"></div>
+      <div id="fl-drop" class="fl-drop" tabindex="0" title="Paste (Ctrl+V or ⌘V), drag or choose a screenshot of the flight you want. The text is read on this device; the image isn't uploaded anywhere.">
         <div class="fl-drop-icon" aria-hidden="true">🖼️</div>
-        <b class="fl-drop-title">Drag screenshots of flights here</b>
+        <b class="fl-drop-title" id="fl-drop-title">Drag a screenshot of your outbound flight here</b>
         <div class="fl-drop-ways">
           <span><kbd>Ctrl</kbd>+<kbd>V</kbd> to paste <small>(⌘V on Mac)</small></span>
           <span class="fl-drop-or">or</span>
-          <label class="fl-btn" title="Opens a file picker to choose one or more screenshots, or your photo library on a phone.">Choose screenshots<input type="file" id="fl-file" accept="image/*" multiple hidden></label>
+          <label class="fl-btn" title="Opens a file picker to choose one or more screenshots, or your photo library on a phone.">Choose a screenshot<input type="file" id="fl-file" accept="image/*" hidden></label>
         </div>
-        <small class="fl-drop-note">Add as many as you like, then press "analyze". The times are read on this device and filled in below for you to check. Nothing is uploaded.</small>
-        <div class="fl-drop-over" aria-hidden="true">Drop the screenshots to add them</div>
+        <small class="fl-drop-note">First the outbound flight, then the return flight. The times are read on this device and filled in below for you to check. Nothing is uploaded.</small>
+        <div class="fl-drop-over" aria-hidden="true">Drop the screenshot to read it</div>
       </div>
-      <div id="fl-queue" class="fl-queue" hidden></div>
       <p id="ocr-status" class="hint" hidden></p>
       <div id="fl-ocr" class="fl-ocr" hidden></div>
       <form id="fl-form" class="fl-grid" novalidate>
@@ -1367,9 +1366,8 @@ $f("fl-form").addEventListener("submit", e => {
 
 /* ---------- Flights from a screenshot: OCR in the browser (Tesseract.js), then a review list ---------- */
 /* The image never leaves the device; only the OCR engine and its English data are downloaded (once, then cached). */
-/* Screenshots wait in QUEUE until "analyze" is pressed; each one then becomes its own block in SHEETS */
-const QUEUE = [];
-let SHEETS = [], ocrBusy = false, qid = 0;
+/* Two-step input: the outbound flight first, then the return flight. Each is read from one screenshot and approved by hand. */
+const W = { step: "out", outRow: null, outS: null, S: null, busy: false };
 const TESS_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 let tessLoad = null;
 const loadTess = () => tessLoad || (tessLoad = new Promise((ok, fail) => {
@@ -1467,85 +1465,70 @@ function ocrCandidates(S) {
   const leaving = leg => S.ret ? `${S.ret}T${leg.dep}` : "";
   const takeoff = leg => S.out ? `${S.out}T${leg.dep}` : "";
   const homeLand = leg => S.ret ? `${addDays(S.ret, Math.max(leg.plus, leg.arr < leg.dep ? 1 : 0))}T${leg.arr}` : "";
-  if (S.mode === "pairs") for (let i = 0; i < L.length; i += 2)
-    c.push({ off: takeoff(L[i]), arr: landing(L[i]), dep: L[i + 1] ? leaving(L[i + 1]) : fallDep, home: L[i + 1] ? homeLand(L[i + 1]) : "",
-      stops: L[i].stops ?? 1, src: [L[i], L[i + 1]].filter(Boolean) });
-  else L.forEach(leg => c.push(S.mode === "out"
+  L.forEach(leg => c.push(S.mode === "out"
     ? { off: takeoff(leg), arr: landing(leg), dep: fallDep, home: "", stops: leg.stops ?? 1, src: [leg] }
     : { off: "", arr: fallArr, dep: leaving(leg), home: homeLand(leg), stops: leg.stops ?? 1, src: [leg] }));
   /* A price printed on a flight's own row wins; otherwise prices go to the options in reading order */
   const rowPrices = L.some(l => l.price != null);
   c.forEach((x, k) => x.price = (rowPrices ? x.src.map(l => l.price).find(p => p != null) : S.prices[k]) ?? "");
-  c.forEach(x => x.added = x.src.every(l => l.added));
   return c;
 }
 
-/* One result block: the screenshot, its own mode and dates, and its rows to check */
-function sheetHtml(S, n, total) {
-  const title = `<h3 class="fl-sheet-title">Screenshot ${n} of ${total}</h3>`;
-  const img = `<img class="fl-ocr-img" src="${S.img}" alt="Screenshot ${n}, to check the rows below against">`;
-  if (S.error) return `<section class="fl-sheet" data-sid="${S.id}">${title}${img}<p class="fl-err">${S.error}</p>
-    <div class="fl-links"><button type="button" class="fl-btn ghost ocr-drop" title="Removes this screenshot from the page.">Remove this screenshot</button></div></section>`;
+const escHtml = s => s.replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]));
+
+/* The screenshot being checked: its image, the date, and the flights read from it (usually one) */
+function sheetHtml(S) {
+  const out = S.mode === "out", word = out ? "outbound" : "return";
+  const img = `<img class="fl-ocr-img" src="${S.img}" alt="Your ${word} flight screenshot, to check the values below against">`;
+  if (S.reading) return `<section class="fl-sheet">${img}</section>`;
+  if (S.error) return `<section class="fl-sheet">${img}<p class="fl-err">${S.error}</p>
+    <div class="fl-links"><button type="button" class="fl-btn ghost" id="w-drop" title="Removes this image so you can paste another.">Remove this screenshot</button></div></section>`;
   const c = ocrCandidates(S);
+  if (!c.length) c.push({ off: "", arr: "", dep: "", home: "", stops: 1, price: "", src: [] });
+  const sel = Math.min(S.sel, c.length - 1);
+  if (S.edit) Object.assign(c[sel], S.edit);
   const legTxt = l => `${l.dep} → ${l.arr}${l.plus ? "+" + l.plus : ""}`;
-  return `<section class="fl-sheet" data-sid="${S.id}">${title}${img}<div class="fl-ocr-head">
-      <label>This screenshot shows
-        <select class="ocr-mode" title="How the flights in this screenshot are laid out. Round trips pair each outbound flight with the return flight under it.">
-          <option value="pairs">Round trips (out + back)</option><option value="out">Outbound flights only</option><option value="ret">Return flights only</option>
-        </select></label>
-      <label>Leave home on<input type="date" class="ocr-out" value="${S.out}" title="Date the outbound flights in this screenshot leave home. Landing dates add the +1 / +2 day markers to it."></label>
-      <label>Leave Kathmandu on<input type="date" class="ocr-ret" value="${S.ret}" title="Date the return flights in this screenshot take off from Kathmandu."></label>
+  const many = c.length > 1;
+  const fields = x => out
+    ? `<label>Takes off from home<input type="datetime-local" data-f="off" value="${x.off}" title="Take-off time from your airport, in home time. Correct it if the reader got it wrong."></label>
+      <label>Lands in Kathmandu<input type="datetime-local" data-f="arr" value="${x.arr}" title="Landing time in Kathmandu, in Nepal time. Correct it if the reader got it wrong."></label>
+      <label>Stops on the way<input type="number" min="0" max="4" step="1" data-f="stops" value="${x.stops}" title="Connections on this flight. Two or more on a tight arrival make it unsafe."></label>`
+    : `<label>Leaves Kathmandu<input type="datetime-local" data-f="dep" value="${x.dep}" title="Take-off time from Kathmandu, in Nepal time. Correct it if the reader got it wrong."></label>
+      <label>Lands back home<input type="datetime-local" data-f="home" value="${x.home}" title="Landing time at your airport, in home time. Correct it if the reader got it wrong."></label>`;
+  return `<section class="fl-sheet">${img}<div class="fl-ocr-head">
+      ${out
+        ? `<label>Leave home on<input type="date" class="ocr-out" value="${S.out}" title="Date this flight leaves home. Landing dates add the +1 / +2 day markers to it."></label>`
+        : `<label>Leave Kathmandu on<input type="date" class="ocr-ret" value="${S.ret}" title="Date this flight takes off from Kathmandu."></label>`}
     </div>
-    <p class="hint">${c.length ? `Read ${plural(c.length, "option")} from this screenshot. OCR makes mistakes: check each row against the image, fix anything wrong, then add it.` : "No flight times found in this screenshot. Try a sharper or closer crop of the flight list."}
+    <p class="hint">${S.legs.length ? `Read ${plural(S.legs.length, "flight")} from the screenshot.${many ? " Choose yours below." : ""} OCR makes mistakes: check the values against the image and fix anything wrong.` : "No flight times were read from this screenshot. Type the times below, or paste a sharper or closer crop."}
       ${S.dateNote}</p>
-    ${c.map((x, k) => `<div class="fl-cand fl-grid" data-k="${k}">
-      <label>Takes off from home<input type="datetime-local" data-f="off" value="${x.off}" title="Take-off time from your airport read from the screenshot, in home time. Correct it if needed."></label>
-      <label>Lands in Kathmandu<input type="datetime-local" data-f="arr" value="${x.arr}" title="Landing time in Kathmandu read from the screenshot. Correct it if the OCR misread it."></label>
-      <label>Leaves Kathmandu<input type="datetime-local" data-f="dep" value="${x.dep}" title="Take-off time from Kathmandu for the flight home. Correct it if needed."></label>
-      <label>Lands back home<input type="datetime-local" data-f="home" value="${x.home}" title="Landing time at your airport on the way home, in home time. Correct it if needed."></label>
-      <label>Stops on the way<input type="number" min="0" max="4" step="1" data-f="stops" value="${x.stops}" title="Connections on the outbound flight, read from the screenshot."></label>
-      <label>Total price<input type="number" min="0" step="1" data-f="price" value="${x.price}" placeholder="optional" title="Price read from the screenshot, if any. Only used for sorting."></label>
-      <div class="fl-cand-btns">${x.added
-        ? `<span class="fl-btn ghost" aria-disabled="true" title="This option is already in your list below.">Added ✓</span>`
-        : `<button type="button" class="fl-btn" data-add="${k}" title="Checks this option against the trek and adds it to the list below.">Check and add</button>`}
-        <button type="button" class="fl-rm" data-rm="${k}" title="Drops this row: use it for text the reader mistook for a flight. The remaining flights are paired again.">Remove</button></div>
-      <small class="hint fl-src">From the image: ${x.src.map(legTxt).join(" · ")}</small>
-      <p class="fl-err" hidden></p>
+    ${c.map((x, k) => `<div class="fl-cand fl-grid${k === sel ? " sel" : ""}" data-k="${k}">
+      ${many ? `<label class="fl-pick-row"><input type="radio" name="w-sel" data-sel="${k}" ${k === sel ? "checked" : ""}> This is my flight</label>` : ""}
+      ${fields(x)}
+      <label>Price<input type="number" min="0" step="1" data-f="price" value="${x.price}" placeholder="optional" title="Price of this flight, if shown. The two prices are added together for the trip."></label>
+      ${many ? `<div class="fl-cand-btns"><button type="button" class="fl-rm" data-rm="${k}" title="Drops this row: use it for text the reader mistook for a flight.">Remove</button></div>` : ""}
+      <small class="hint fl-src">${x.src.length ? "From the image: " + x.src.map(legTxt).join(" · ") : ""}</small>
     </div>`).join("")}
+    <p class="fl-err" hidden></p>
     <div class="fl-links">
-      ${c.length > 1 ? `<button type="button" class="fl-btn ocr-all" title="Adds every row of this screenshot that isn't added yet and has both times filled in.">Add all from this screenshot</button>` : ""}
-      <button type="button" class="fl-btn ghost ocr-drop" title="Closes this screenshot. Flights already added stay in your list.">Done with this screenshot</button>
+      <button type="button" class="fl-btn" id="w-approve" title="${out ? "Keeps this outbound flight and moves on to the return flight." : "Checks the trip against the trek and adds it to Your flights."}">Approve ${word} flight</button>
+      <button type="button" class="fl-btn ghost" id="w-cancel" title="Clears both steps and starts again from the outbound flight.">Start over</button>
     </div>
-    <details><summary class="hint">Text read from the image</summary><pre class="fl-raw">${S.text.replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]))}</pre></details>
+    <details><summary class="hint">Text read from the image</summary><pre class="fl-raw">${escHtml(S.text)}</pre></details>
   </section>`;
 }
 
 function renderOcr() {
+  $f("fl-steps").innerHTML = `<ol class="fl-steps">
+    <li class="${W.step === "out" ? "on" : ""}${W.outRow ? " done" : ""}">1 · Outbound flight${W.outRow ? " ✓" : ""}</li>
+    <li class="${W.step === "ret" ? "on" : ""}">2 · Return flight</li></ol>`;
+  $f("fl-drop-title").textContent = `Drag a screenshot of your ${W.step === "out" ? "outbound" : "return"} flight here`;
   const box = $f("fl-ocr");
-  if (!SHEETS.length) { box.hidden = true; box.innerHTML = ""; return; }
-  box.innerHTML = SHEETS.map((S, i) => sheetHtml(S, i + 1, SHEETS.length)).join("") + `<div class="fl-links">
-      ${SHEETS.length > 1 ? `<button type="button" class="fl-btn" id="ocr-all-sheets" title="Adds every row below that isn't added yet, from all screenshots. A flight already in your list is skipped.">Add all from every screenshot</button>` : ""}
-      <button type="button" class="fl-btn ghost" id="ocr-close" title="Closes all screenshots. Flights already added stay in your list.">Done with all screenshots</button>
-    </div>`;
-  box.querySelectorAll(".fl-sheet").forEach(el => { const m = el.querySelector(".ocr-mode"); if (m) m.value = sheetOf(el).mode; });
+  if (!W.S && !W.outRow) { box.hidden = true; box.innerHTML = ""; return; }
+  const done = W.outRow ? `<p class="fl-done">✓ Outbound approved: lands in Kathmandu ${escHtml(W.outRow.arr.replace("T", " "))}${W.outRow.stops ? ` · ${plural(+W.outRow.stops, "stop")}` : ""}
+      <button type="button" class="fl-btn ghost" id="w-change" title="Goes back to the outbound flight to edit it.">Change</button></p>` : "";
+  box.innerHTML = done + (W.S ? sheetHtml(W.S) : `<p class="hint">Now paste or drop the screenshot of your return flight.</p>`);
   box.hidden = false;
-}
-
-/* The waiting screenshots, shown as thumbnails with the button that starts the reading */
-function renderQueue() {
-  const q = $f("fl-queue");
-  if (!QUEUE.length) { q.hidden = true; q.innerHTML = ""; return; }
-  q.innerHTML = `<div class="fl-thumbs">${QUEUE.map((it, i) => `<figure class="fl-thumb"><img src="${it.img}" alt="Screenshot ${i + 1}">
-      <button type="button" class="fl-rm" data-qrm="${it.id}" aria-label="Remove screenshot ${i + 1}" title="Takes this screenshot out of the batch.">✕</button></figure>`).join("")}</div>
-    <div class="fl-links"><b>${plural(QUEUE.length, "screenshot")} ready</b>
-      <button type="button" class="fl-btn" id="q-go" ${ocrBusy ? "disabled" : ""} title="Reads all the screenshots above, one after another. Paste or drop every screenshot first.">I've added all screenshots – analyze</button>
-      <button type="button" class="fl-btn ghost" id="q-clear" title="Removes all waiting screenshots without reading them.">Clear</button></div>`;
-  q.hidden = false;
-}
-function addToQueue(blob) {
-  if (!blob || !/^image\//.test(blob.type)) return;
-  QUEUE.push({ id: ++qid, blob, img: URL.createObjectURL(blob) });
-  renderQueue();
 }
 
 /* Merges two OCR readings of the same list: flights both found are matched in order (longest common
@@ -1572,63 +1555,60 @@ function mergeLegs(A, B) {
   return merged.filter((x, k) => !(close(x, merged[k - 1]) && !A.includes(x)));
 }
 
-async function analyzeQueue() {
-  if (ocrBusy || !QUEUE.length) return;
-  ocrBusy = true;
-  const batch = QUEUE.splice(0);
-  renderQueue();
+async function readShot(blob) {
+  if (W.busy || !blob || !/^image\//.test(blob.type)) return;
+  W.busy = true;
+  const mode = W.step;
+  if (W.S) URL.revokeObjectURL(W.S.img);
+  if (mode === "out") W.outS = null;
+  const S = { img: URL.createObjectURL(blob), reading: true, legs: [], prices: [], mode, out: FL.out || "", ret: FL.ret || "", text: "", dateNote: "", sel: 0, edit: null };
+  W.S = S;
+  renderOcr();
   const st = $f("ocr-status");
-  const say = t => { st.textContent = t; st.hidden = !t; };
+  const say = t => { st.textContent = t; st.hidden = !t; st.classList.remove("fl-err"); };
   say("Loading the text reader…");
-  st.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  let worker, fail = "";
+  $f("fl-ocr").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  let worker;
   try {
     const T = await loadTess();
-    let cur = 0, pass = 1;
+    let pass = 1;
     worker = await T.createWorker("eng", 1, {
-      logger: m => m.status === "recognizing text" && say(`Reading screenshot ${cur} of ${batch.length}, pass ${pass} of 2… ${Math.round(m.progress * 100)}%`)
+      logger: m => m.status === "recognizing text" && say(`Reading the screenshot, pass ${pass} of 2… ${Math.round(m.progress * 100)}%`)
     });
     await worker.setParameters({ tessedit_pageseg_mode: "6" });   // one block of text: keeps each flight row on one line
-    for (const it of batch) {
-      cur++;
-      const S = { id: it.id, img: it.img, legs: [], prices: [], mode: "pairs", out: FL.out || "", ret: FL.ret || "", text: "", dateNote: "" };
-      try {
-        /* Two passes (plain grey, then high contrast) miss different rows; their flights are merged in reading order */
-        const texts = [];
-        for (pass = 1; pass <= 2; pass++) {
-          say(`Reading screenshot ${cur} of ${batch.length}, pass ${pass} of 2…`);
-          texts.push((await worker.recognize(await prepImage(it.blob, pass === 1 ? 0 : 160))).data.text || "");
-        }
-        const [a, b] = texts.map(parseFlights), p = a;
-        p.legs = mergeLegs(a.legs, b.legs);
-        if (b.prices.length > a.prices.length) p.prices = b.prices;
-        if (!a.dates.length) p.dates = b.dates;
-        Object.assign(S, { legs: p.legs, prices: p.prices, mode: p.mode, text: texts[0], out: p.dates[0] || S.out, ret: p.dates[1] || S.ret });
-        S.dateNote = p.dates.length === 2 ? "Dates were read from the screenshot."
-          : p.dates.length === 1 ? "Only one date was in the screenshot; the other comes from your search above. Check both."
-          : "The screenshot has no clear dates, so they come from your search above. Change them if the screenshot is for other days.";
-      } catch (e) { S.error = "Couldn't read this image. Try a PNG or JPG screenshot."; }
-      SHEETS.push(S);
-      renderOcr();
-    }
+    /* Two passes (plain grey, then high contrast) miss different rows; their flights are merged in reading order */
+    const texts = [];
+    for (pass = 1; pass <= 2; pass++) texts.push((await worker.recognize(await prepImage(blob, pass === 1 ? 0 : 160))).data.text || "");
+    const [a, b] = texts.map(parseFlights), p = a;
+    p.legs = mergeLegs(a.legs, b.legs);
+    if (b.prices.length > a.prices.length) p.prices = b.prices;
+    if (!a.dates.length) p.dates = b.dates;
+    const d = p.dates;
+    if (mode === "out") S.out = d[0] || S.out; else S.ret = d[1] || d[0] || S.ret;
+    Object.assign(S, { legs: p.legs, prices: p.prices, text: texts[0] });
+    S.dateNote = d.length ? "The date was read from the screenshot. Check it."
+      : "The screenshot has no clear date, so it comes from your search above. Change it if the flight is on another day.";
+    S.reading = false;
+    say("");
   } catch (e) {
-    fail = e.message === "load" ? "Couldn't load the text reader. It needs an internet connection the first time." : "Couldn't read the screenshots. Try again.";
-    batch.forEach(it => { if (!SHEETS.some(s => s.id === it.id)) QUEUE.push(it); });   // unread ones wait for another try
+    S.reading = false;
+    S.error = e.message === "load" ? "Couldn't load the text reader. It needs an internet connection the first time." : "Couldn't read this image. Try a PNG or JPG screenshot.";
+    say("");
   } finally {
     if (worker) worker.terminate();
-    ocrBusy = false;
-    say(fail);
-    st.classList.toggle("fl-err", !!fail);
-    renderQueue();
+    W.busy = false;
+    if (W.S === S) renderOcr();
   }
 }
 
-$f("fl-file").addEventListener("change", e => { [...e.target.files].forEach(addToQueue); e.target.value = ""; });
+/* One screenshot per step: if several are given, the first is used */
+const firstImage = files => [...files].find(f => /^image\//.test(f.type));
+$f("fl-file").addEventListener("change", e => { readShot(firstImage(e.target.files)); e.target.value = ""; });
 const drop = $f("fl-drop");
 const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { if (!hasFiles(e)) return; e.preventDefault(); drop.classList.add("over"); }));
 drop.addEventListener("dragleave", e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("over"); });
-/* Images dropped anywhere on the Flights tab are collected too, instead of the browser opening them */
+/* An image dropped anywhere on the Flights tab is read too, instead of the browser opening it */
 let dragDepth = 0;
 document.addEventListener("dragenter", e => { if (hasFiles(e) && !$f("tab-flights").hidden) { dragDepth++; document.body.classList.add("drag-img"); } });
 document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("drag-img"); } });
@@ -1637,31 +1617,26 @@ document.addEventListener("drop", e => {
   dragDepth = 0; document.body.classList.remove("drag-img"); drop.classList.remove("over");
   if ($f("tab-flights").hidden || !hasFiles(e)) return;
   e.preventDefault();
-  [...e.dataTransfer.files].forEach(addToQueue);
+  readShot(firstImage(e.dataTransfer.files));
 });
 /* Enter or Space on the focused box opens the file picker */
 drop.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target === drop) { e.preventDefault(); $f("fl-file").click(); } });
-/* Ctrl+V / ⌘V anywhere on the Flights tab adds images from the clipboard; paste as many times as you like */
+/* Ctrl+V / ⌘V anywhere on the Flights tab takes an image from the clipboard */
 document.addEventListener("paste", e => {
   if ($f("tab-flights").hidden) return;
-  const items = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && /^image\//.test(i.type));
-  if (!items.length) return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.kind === "file" && /^image\//.test(i.type));
+  if (!item) return;
   e.preventDefault();
-  items.forEach(i => addToQueue(i.getAsFile()));
-});
-$f("fl-queue").addEventListener("click", e => {
-  const rm = e.target.closest("[data-qrm]");
-  if (rm) { const i = QUEUE.findIndex(q => q.id === +rm.dataset.qrm); if (i >= 0) URL.revokeObjectURL(QUEUE.splice(i, 1)[0].img); renderQueue(); }
-  if (e.target.id === "q-clear") { QUEUE.splice(0).forEach(q => URL.revokeObjectURL(q.img)); renderQueue(); }
-  if (e.target.id === "q-go") analyzeQueue();
+  readShot(item.getAsFile());
 });
 $f("fl-ocr").addEventListener("change", e => {
-  const el = e.target.closest(".fl-sheet");
-  if (!el) return;
-  const S = sheetOf(el), t = e.target.classList;
-  if (t.contains("ocr-mode")) { S.mode = e.target.value; S.legs.forEach(l => l.added = false); renderOcr(); }
-  else if (t.contains("ocr-out")) { S.out = e.target.value; renderOcr(); }
-  else if (t.contains("ocr-ret")) { S.ret = e.target.value; renderOcr(); }
+  const S = W.S, t = e.target;
+  if (!S) return;
+  if (t.dataset.sel != null) {
+    S.sel = +t.dataset.sel; S.edit = null;
+    $f("fl-ocr").querySelectorAll(".fl-cand").forEach(r => r.classList.toggle("sel", +r.dataset.k === S.sel));
+  } else if (t.classList.contains("ocr-out")) { S.out = t.value; S.edit = null; renderOcr(); }
+  else if (t.classList.contains("ocr-ret")) { S.ret = t.value; S.edit = null; renderOcr(); }
 });
 /* Confirms an add: clears the manual form's old error, says where the flights went, and shows the list */
 function flAdded(n) {
@@ -1673,45 +1648,52 @@ function flAdded(n) {
   flAdded.t = setTimeout(() => note.hidden = true, 6000);
   $f("fl-yours").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-const sheetOf = el => SHEETS.find(s => s.id === +el.closest(".fl-sheet").dataset.sid);
-const markAdded = row => {
-  ocrCandidates(sheetOf(row))[+row.dataset.k].src.forEach(l => l.added = true);
-  row.querySelector("[data-add]").outerHTML = `<span class="fl-btn ghost" aria-disabled="true" title="This option is already in Your flights below.">Added ✓</span>`;
-};
-const addCand = row => {
-  const v = f => row.querySelector(`[data-f="${f}"]`).value;
-  const msg = flAdd(v("arr"), v("dep"), v("stops"), v("price"), { takeoff: v("off"), home: v("home") });
-  const err = row.querySelector(".fl-err");
-  err.hidden = !msg; err.textContent = msg;
-  if (!msg) markAdded(row);
-  return !msg;
-};
-/* Adds every not-yet-added row inside a container; a flight already in Your flights (same landing and departure) is only marked as added */
-function addRows(container) {
-  let n = 0;
-  container.querySelectorAll(".fl-cand").forEach(r => {
-    if (!r.querySelector("[data-add]")) return;
-    const v = f => r.querySelector(`[data-f="${f}"]`).value;
-    if (FL.options.some(o => flKey(o) === `${v("arr")}|${v("dep")}`)) return markAdded(r);
-    if (addCand(r)) n++;
-  });
-  if (n) flAdded(n);
+function resetWizard() {
+  [W.S, W.outS].forEach(s => s && URL.revokeObjectURL(s.img));
+  Object.assign(W, { step: "out", outRow: null, outS: null, S: null });
+  renderOcr();
+}
+/* Approving the outbound flight keeps it and moves on; approving the return flight adds the whole trip */
+function approveStep() {
+  const S = W.S, box = $f("fl-ocr"), row = box.querySelector(".fl-cand.sel");
+  if (!S || !row) return;
+  const v = f => row.querySelector(`[data-f="${f}"]`)?.value ?? "";
+  const err = box.querySelector(".fl-err");
+  const fail = m => { err.textContent = m; err.hidden = false; };
+  if (S.mode === "out") {
+    if (!parseLocal(v("arr"))) return fail("Enter the date and time the flight lands in Kathmandu.");
+    S.edit = { off: v("off"), arr: v("arr"), stops: v("stops"), price: v("price") };
+    Object.assign(W, { outRow: { ...S.edit }, outS: S, S: null, step: "ret" });
+    renderOcr();
+    $f("fl-drop").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  const prices = [W.outRow.price, v("price")].filter(p => p !== "" && !isNaN(+p));
+  const msg = flAdd(W.outRow.arr, v("dep"), W.outRow.stops, prices.length ? prices.reduce((a, b) => a + +b, 0) : "",
+    { takeoff: W.outRow.off, home: v("home") });
+  if (msg) return fail(msg);
+  resetWizard();
+  flAdded(1);
 }
 $f("fl-ocr").addEventListener("click", e => {
-  const add = e.target.closest("[data-add]");
-  if (add) return addCand(add.closest(".fl-cand")) && flAdded(1);
-  const rm = e.target.closest("[data-rm]");
-  if (rm) {
-    const S = sheetOf(rm), gone = ocrCandidates(S)[+rm.dataset.rm].src;
-    S.legs = S.legs.filter(l => !gone.includes(l));
+  const S = W.S;
+  if (e.target.id === "w-approve") return approveStep();
+  if (e.target.id === "w-cancel") return resetWizard();
+  if (e.target.id === "w-drop") { if (S) URL.revokeObjectURL(S.img); W.S = null; return renderOcr(); }
+  if (e.target.id === "w-change") {
+    if (W.S) URL.revokeObjectURL(W.S.img);
+    Object.assign(W, { S: W.outS, outS: null, outRow: null, step: "out" });
     return renderOcr();
   }
-  const sheet = e.target.closest(".fl-sheet");
-  if (e.target.closest(".ocr-all")) addRows(sheet);
-  if (e.target.closest(".ocr-drop")) { const S = sheetOf(sheet); URL.revokeObjectURL(S.img); SHEETS = SHEETS.filter(s => s !== S); renderOcr(); }
-  if (e.target.id === "ocr-all-sheets") addRows($f("fl-ocr"));
-  if (e.target.id === "ocr-close") { SHEETS.forEach(s => URL.revokeObjectURL(s.img)); SHEETS = []; renderOcr(); }
+  const rm = e.target.closest("[data-rm]");
+  if (rm && S) {
+    const gone = ocrCandidates(S)[+rm.dataset.rm].src;
+    S.legs = S.legs.filter(l => !gone.includes(l));
+    S.sel = 0; S.edit = null;
+    renderOcr();
+  }
 });
+renderOcr();
 $f("fl-results").addEventListener("click", e => {
   const c = e.target.closest("button[data-choose]");
   if (c) {
