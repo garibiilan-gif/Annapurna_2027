@@ -114,7 +114,7 @@
     padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
   .mytrip #acct-btn[hidden] { display: none; }
   /* Viewers of a shared trip: no editing controls */
-  .ro #start, .ro #clear-start, .ro #fl-tools, .ro #fl-change, .ro label[for="start"] { display: none !important; }
+  .ro #start, .ro #clear-start, .ro #fl-tools, .ro #fl-change, .ro #fl-edit-mine, .ro label[for="start"] { display: none !important; }
   .role-note { font-size: .78rem; opacity: .85; }
   /* Sign-in and owner box */
   #acct-dlg { border: 0; border-radius: 14px; padding: 18px 20px; width: min(560px, 94vw); max-height: 90vh;
@@ -1416,7 +1416,8 @@ function renderMine() {
   CAL_INFO = info;
   const nightsBefore = 1 - na, spare = nd - 14, away = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
   card.innerHTML = `<div class="fl-opt-head"><h2 style="margin:0">${TRIP.id === "local" ? "My" : "Group"} flights ${pill(all)}</h2>
-      <button type="button" class="fl-btn ghost" id="fl-change" aria-expanded="${flEditing}" title="${flEditing ? "Folds the flight search and the list of options away again." : "Opens the flight search, the screenshot reader and your list of options, to pick other flights."}">${flEditing ? "Hide flight search" : "Change my flights"}</button></div>
+      <span class="fl-opt-btns"><button type="button" class="fl-btn ghost" id="fl-edit-mine" title="Opens the editor for these flights: correct any airport, date or time, leg by leg.">Edit my flights</button>
+      <button type="button" class="fl-btn ghost" id="fl-change" aria-expanded="${flEditing}" title="${flEditing ? "Folds the flight search and the list of options away again." : "Opens the flight search, the screenshot reader and your list of options, to pick other flights."}">${flEditing ? "Hide flight search" : "Change my flights"}</button></span></div>
     <div class="cal-wrap"><div class="cal-row">${cells.join("")}</div></div>
     <p class="hint" style="margin:4px 0 0">Hover over a day, or tap it, for the details.</p>
     <div class="cal-tip" id="cal-tip" role="tooltip" hidden></div>
@@ -1466,6 +1467,13 @@ document.addEventListener("click", e => {
   if (calPinned && !e.target.closest("#cal-tip")) calHide();
 });
 $f("fl-mine").addEventListener("click", e => {
+  if (e.target.id === "fl-edit-mine") {   // open the editor on the chosen option
+    const i = FL.options.findIndex(o => flKey(o) === FL.chosen);
+    if (i < 0) return;
+    flEditing = true; flEditIdx = i; flDraft = draftOf(FL.options[i]); renderMine(); flResults();
+    $f("fl-results").querySelector(".fl-editing")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   if (e.target.id !== "fl-change") return;
   flEditing = !flEditing; renderMine();
   if (flEditing) $f("fl-tools").scrollIntoView({ behavior: "smooth", block: "start" });
