@@ -239,6 +239,11 @@
   .fl-seg > b { align-self: center; }
   .fl-seg .ap { text-transform: uppercase; width: 100%; min-width: 0; box-sizing: border-box; }
   @media (max-width: 700px) { .fl-seg { grid-template-columns: auto 1fr 1fr; } .fl-seg label:nth-of-type(n+3) { grid-column: 1 / -1; } }
+  .fl-seg.ed { grid-template-columns: auto 5.5em 5.5em repeat(2, minmax(15em, 1fr)) auto; }
+  @media (max-width: 700px) { .fl-seg.ed { grid-template-columns: auto 1fr 1fr; } .fl-seg.ed label:nth-of-type(n+3) { grid-column: 1 / -1; } }
+  .dt2 { display: flex; gap: 6px; align-items: center; }
+  .dt2 .tm { width: 4.6em; flex: none; text-align: center; }
+  .fl-editing label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 600; }
   .fl-lay { margin: 0 0 0 14px; padding: 4px 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: .92rem; font-weight: 600; }
   .fl-lay.short { border-left-color: var(--accent); color: var(--accent); }
   .fl-lay.bad { border-left-color: #dc2626; color: #dc2626; }
@@ -1196,11 +1201,12 @@ function flResults() {
     else if (o.stops >= 2) notes.push(`${o.stops} stops: allow for a delayed bag.`);
     return { o, i, a, d, ja, jd, all, notes };
   }).filter(Boolean).sort((x, y) => RANK[x.all] - RANK[y.all] || (x.o.price ?? Infinity) - (y.o.price ?? Infinity));
-  box.innerHTML = rows.map((r, k) => `<div class="fl-opt ${r.all}${flKey(r.o) === FL.chosen ? " chosen" : ""}">
+  box.innerHTML = rows.map((r, k) => r.i === flEditIdx && flDraft ? flEditHtml(r) : `<div class="fl-opt ${r.all}${flKey(r.o) === FL.chosen ? " chosen" : ""}">
       <div class="fl-opt-head"><span>${pill(r.all)} <b>Option ${k + 1}</b>${r.o.price != null ? ` · ${fmt(r.o.price)}` : ""} · ${plural(r.o.stops, "stop")}${k === 0 && rows.length > 1 && r.all !== "bad" ? " · best match" : ""}</span>
         <span class="fl-opt-btns">${flKey(r.o) === FL.chosen
           ? `<span class="fl-chosen" title="These are your flights; they're shown on the trip calendar at the top of this tab.">✓ My flights</span>`
           : `<button type="button" class="fl-choose" data-choose="${r.i}" title="Makes these your flights: the tab then shows them on the trip calendar and folds the search tools away under Change my flights.">Choose these flights</button>`}
+        <button type="button" data-edit="${r.i}" title="Correct the airports, dates or times of this option, leg by leg.">Edit</button>
         <button type="button" data-del="${r.i}" title="${TRIP.id === "local" ? "Removes this flight from the list. It isn't saved anywhere else." : "Removes this option from the trip's list."}">Remove</button></span></div>
       ${r.o.outLegs ? `<div class="fl-leg"><b>Outbound</b></div>${legsHtml(r.o.outLegs)}` : flEnd(r.o.takeoff, `✈ <b>Takes off</b> from ${r.o.from || "home"}`)}
       <div class="fl-leg">${pill(r.ja[0])}<b>Lands</b> in Kathmandu ${fmtShort(r.a)}, ${fmtTime(r.a)} (${dayLabel(dayNum(r.a))}): ${r.ja[1]}</div>
@@ -1208,6 +1214,100 @@ function flResults() {
       ${r.o.retLegs ? `<div class="fl-leg"><b>Return</b></div>${legsHtml(r.o.retLegs)}` : flEnd(r.o.home, `🏠 <b>Lands back</b> in ${r.o.from || "home"}`)}
       ${r.notes.map(n => `<div class="fl-leg hint">⚠ ${n}</div>`).join("")}
     </div>`).join("");
+}
+
+/* ---------- Editing a saved flight option: every leg's airports, dates and times, with live layovers ---------- */
+let flEditIdx = -1, flDraft = null;   // index in FL.options being edited, and the form's current values
+const TIME_RE = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/;
+/* A date box (shown dd/mm/yyyy by the date wrapper) plus a 24-hour time box, for one "yyyy-mm-ddThh:mm" value */
+function dtIn(k, iso) {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso || "");
+  return `<span class="dt2" data-dt="${k}"><input type="date" value="${m ? m[1] : ""}" title="Date, local at that airport."><input type="text" class="tm" maxlength="5" inputmode="numeric" placeholder="hh:mm" value="${m ? m[2] : ""}" title="Time as 24-hour hh:mm, for example 11:40."></span>`;
+}
+function readDt(span) {
+  const d = span.querySelector('input[type="date"]').value, m = TIME_RE.exec(span.querySelector(".tm").value.trim());
+  return d && m ? `${d}T${m[1].padStart(2, "0")}:${m[2]}` : "";
+}
+const draftOf = o => ({ out: o.outLegs ? o.outLegs.map(g => ({ ...g })) : null, ret: o.retLegs ? o.retLegs.map(g => ({ ...g })) : null,
+  off: o.takeoff || "", arr: o.arr, dep: o.dep, home: o.home || "", stops: o.stops, price: o.price ?? "" });
+function legsEdit(sec, legs) {
+  return `<div class="fl-segs fl-legs" data-sec="${sec}">${legs.map((g, i) => `<div class="fl-seg ed">
+      <b>Leg ${i + 1}</b>
+      <label>From<input class="ap" data-sf="from" maxlength="3" value="${escL(g.from)}" placeholder="TLV" title="Airport code this leg takes off from."></label>
+      <label>To<input class="ap" data-sf="to" maxlength="3" value="${escL(g.to)}" placeholder="DEL" title="Airport code this leg lands at."></label>
+      <label>Takes off${dtIn("dep", g.dep)}</label>
+      <label>Lands${dtIn("arr", g.arr)}</label>
+      ${legs.length > 1 ? `<button type="button" class="fl-rm" data-ed="rmleg" data-sec="${sec}" data-i="${i}" title="Removes this leg.">✕</button>` : "<span></span>"}
+    </div>${i < legs.length - 1 ? `<div class="fl-lay ${layoverInfo(g.arr, legs[i + 1].dep, g.to).cls}">${layoverInfo(g.arr, legs[i + 1].dep, g.to).txt}</div>` : ""}`).join("")}
+    <div><button type="button" class="fl-rm" data-ed="addleg" data-sec="${sec}" title="Adds another leg at the end.">+ Add a leg</button></div>
+    <small class="hint">Times are local at each airport.</small></div>`;
+}
+function flEditHtml() {
+  const D = flDraft;
+  return `<div class="fl-opt fl-editing" data-edit-card>
+    <div class="fl-opt-head"><span><b>Editing this option</b></span></div>
+    <p class="hint">Dates are dd/mm/yyyy and times are 24-hour hh:mm. Layovers update as you type.</p>
+    <div class="fl-leg"><b>Outbound</b></div>
+    ${D.out ? legsEdit("out", D.out) : `<div class="fl-grid">
+      <label>Takes off from home (home time)${dtIn("off", D.off)}</label>
+      <label>Lands in Kathmandu${dtIn("arr", D.arr)}</label>
+      <label>Stops<input type="number" min="0" max="4" step="1" data-f="stops" value="${escL(D.stops)}" title="Number of connections on the outbound flight."></label></div>`}
+    <div class="fl-leg"><b>Return</b></div>
+    ${D.ret ? legsEdit("ret", D.ret) : `<div class="fl-grid">
+      <label>Leaves Kathmandu${dtIn("dep", D.dep)}</label>
+      <label>Lands back home (home time)${dtIn("home", D.home)}</label></div>`}
+    <div class="fl-grid"><label>Price (optional)<input type="number" min="0" step="1" data-f="price" value="${escL(D.price)}" title="Total price of this option, if you know it. Leave empty if not."></label></div>
+    <p class="fl-err" hidden></p>
+    <div class="fl-links"><button type="button" class="fl-btn" data-ed="save" title="Checks the times, saves your corrections and recalculates the arrival and departure ratings.">Save changes</button><button type="button" class="fl-btn ghost" data-ed="cancel" title="Closes the editor and keeps the option as it was.">Cancel</button></div>
+  </div>`;
+}
+function readDraft(card) {
+  const dt = (root, k) => { const s = root.querySelector(root === card ? `.fl-grid [data-dt="${k}"]` : `[data-dt="${k}"]`); return s ? readDt(s) : ""; };
+  const legs = sec => { const box = card.querySelector(`.fl-legs[data-sec="${sec}"]`);
+    return box ? [...box.querySelectorAll(".fl-seg")].map(row => ({ from: row.querySelector('[data-sf="from"]').value.trim().toUpperCase(),
+      to: row.querySelector('[data-sf="to"]').value.trim().toUpperCase(), dep: dt(row, "dep"), arr: dt(row, "arr") })) : null; };
+  const val = f => card.querySelector(`[data-f="${f}"]`)?.value ?? "";
+  return { out: legs("out"), ret: legs("ret"), off: dt(card, "off"), arr: dt(card, "arr"), dep: dt(card, "dep"), home: dt(card, "home"), stops: val("stops"), price: val("price") };
+}
+function edLayovers(card) {
+  const D = readDraft(card);
+  card.querySelectorAll(".fl-legs").forEach(box => {
+    const legs = D[box.dataset.sec];
+    box.querySelectorAll(".fl-lay").forEach((el, i) => { const info = layoverInfo(legs[i].arr, legs[i + 1].dep, legs[i].to); el.className = "fl-lay " + info.cls; el.textContent = info.txt; });
+  });
+}
+function edSave(card) {
+  const d = readDraft(card), err = card.querySelector(".fl-err"), o = FL.options[flEditIdx];
+  const fail = m => { err.textContent = m; err.hidden = false; };
+  const chk = (legs, name) => {
+    const bad = legs.findIndex(g => !/^[A-Z]{3}$/.test(g.from) || !/^[A-Z]{3}$/.test(g.to) || !parseLocal(g.dep) || !parseLocal(g.arr));
+    if (bad >= 0) return `${name} leg ${bad + 1}: fill in both airport codes (three letters) and the take-off and landing date and time (hh:mm).`;
+    const gap = legs.findIndex((g, i) => i && layoverInfo(legs[i - 1].arr, g.dep, g.from).cls === "bad");
+    return gap >= 0 ? `${name} leg ${gap + 1} takes off before leg ${gap} lands: check the times.` : "";
+  };
+  let m, n = {};
+  if (d.out) {
+    if ((m = chk(d.out, "Outbound"))) return fail(m);
+    if (d.out.at(-1).to !== "KTM") return fail("The last outbound leg must land in Kathmandu (KTM).");
+    Object.assign(n, { arr: d.out.at(-1).arr, takeoff: d.out[0].dep, stops: d.out.length - 1, outLegs: d.out });
+  } else {
+    if (!parseLocal(d.arr)) return fail("Enter the date and time the outbound flight lands in Kathmandu (dd/mm/yyyy and hh:mm).");
+    Object.assign(n, { arr: d.arr, takeoff: d.off || null, stops: Math.min(4, Math.max(0, Math.round(+d.stops) || 0)), outLegs: null });
+  }
+  if (d.ret) {
+    if ((m = chk(d.ret, "Return"))) return fail(m);
+    if (d.ret[0].from !== "KTM") return fail("The first return leg must take off from Kathmandu (KTM).");
+    Object.assign(n, { dep: d.ret[0].dep, home: d.ret.at(-1).arr, retLegs: d.ret });
+  } else {
+    if (!parseLocal(d.dep)) return fail("Enter the date and time the flight home leaves Kathmandu (dd/mm/yyyy and hh:mm).");
+    Object.assign(n, { dep: d.dep, home: d.home || null, retLegs: null });
+  }
+  if (parseLocal(n.dep) <= parseLocal(n.arr)) return fail("The flight home must leave after the outbound flight lands.");
+  n.price = d.price === "" || isNaN(+d.price) ? null : Math.max(0, Math.round(+d.price));
+  const was = flKey(o);
+  Object.assign(o, n);
+  if (FL.chosen === was) FL.chosen = flKey(o);
+  flEditIdx = -1; flDraft = null; flSave(); flResults();
 }
 
 /* ---------- My flights: the chosen pair on one calendar row, with the tools folded away ---------- */
@@ -1906,10 +2006,34 @@ $f("fl-results").addEventListener("click", e => {
     $f("tab-flights").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
+  const eb = e.target.closest("button[data-edit]");
+  if (eb) {
+    flEditIdx = +eb.dataset.edit; flDraft = draftOf(FL.options[flEditIdx]); flResults();
+    $f("fl-results").querySelector(".fl-editing")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+  const ed = e.target.closest("[data-ed]");
+  if (ed) {
+    const card = ed.closest("[data-edit-card]"), act = ed.dataset.ed;
+    if (act === "save") return edSave(card);
+    if (act === "cancel") { flEditIdx = -1; flDraft = null; return flResults(); }
+    flDraft = readDraft(card);
+    const legs = flDraft[ed.dataset.sec];
+    if (act === "addleg") legs.push({ from: legs.at(-1)?.to || "", to: "", dep: "", arr: "" });
+    else if (act === "rmleg") legs.splice(+ed.dataset.i, 1);
+    return flResults();
+  }
   const b = e.target.closest("button[data-del]");
   if (!b) return;
-  FL.options.splice(+b.dataset.del, 1); flSave(); flResults();
+  FL.options.splice(+b.dataset.del, 1); flEditIdx = -1; flDraft = null; flSave(); flResults();
 });
+/* Typing in the edit form keeps the draft current and refreshes the layover lines */
+["input", "change"].forEach(t => $f("fl-results").addEventListener(t, e => {
+  const card = e.target.closest("[data-edit-card]");
+  if (!card) return;
+  if (e.target.dataset.sf) e.target.value = e.target.value.toUpperCase().replace(/[^A-Za-z]/g, "");
+  flDraft = readDraft(card); edLayovers(card);
+}));
 
 /* ---------- Hotels: the nights off the trail (from the trek's stays), plus any extra stays ---------- */
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
