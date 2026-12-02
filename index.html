@@ -173,11 +173,13 @@
     box-shadow: 0 1px 4px rgba(0,0,0,.4); }
   /* Flights */
   .fl-card + .fl-card { margin-top: 14px; }
-  .fl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; }
+  .fl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5em), 1fr)); gap: 10px 12px; }
   .fl-grid label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 600;
     color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .fl-grid input, .fl-grid select { font: inherit; font-size: .95rem; text-transform: none; letter-spacing: 0;
     padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 0; }
+  /* a date + time field needs about 14em to show the whole value and its calendar button */
+  .fl-grid input[type="datetime-local"] { font-size: .88rem; padding-inline: 6px; width: 100%; min-width: 14.5em; box-sizing: border-box; }
   #fl-from { text-transform: uppercase; }
   .fl-btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; cursor: pointer; text-transform: none;
     letter-spacing: 0; border: 1px solid var(--accent); background: var(--accent); color: #fff; text-decoration: none; display: inline-block; }
@@ -232,6 +234,8 @@
   .fl-steps li.done { color: var(--ink); }
   .fl-done { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-weight: 600; color: var(--ink); }
   .fl-cand.sel { border-color: var(--accent); }
+  .fl-warn { grid-column: 1 / -1; margin: 0; color: var(--accent); font-weight: 600; font-size: .9rem; }
+  .fl-ocr-head input.need { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194,65,12,.3); }
   .fl-pick-row { flex-direction: row !important; align-items: center; gap: 6px !important; grid-column: 1 / -1; }
   .fl-ocr-head { display: flex; gap: 10px 14px; flex-wrap: wrap; }
   .fl-ocr-head label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 600; color: var(--muted);
@@ -1422,6 +1426,36 @@ function parseFlights(raw) {
   const stopsIn = s => { const m = /\b(\d)\s*stops?\b/i.exec(s); return m ? +m[1] : /non-?stop|direct\b/i.test(s) ? 0 : null; };
   const priceRe = /(\+\s*)?(?:[₪$€£¥]|\b(?:ILS|NIS|USD|EUR|GBP|US\$)\b)\s?(\d{1,3}(?:[,.\s]\d{3})+|\d{2,6})(?![\d:])|(\+\s*)?\b(\d{1,3}(?:[,.]\d{3})+|\d{3,6})\s?(?:[₪€]|\b(?:ILS|NIS|EUR|USD)\b)/g;
   const pricesIn = s => [...s.matchAll(priceRe)].filter(m => !m[1] && !m[3]).map(m => +(m[2] || m[4]).replace(/[,.\s]/g, ""));
+  /* A day and month from the screenshot become a full date in the year nearest the trek */
+  const isoOf = (d, mo) => {
+    if (d < 1 || d > 31 || mo < 0 || !START) return "";
+    let dt = new Date(START.getFullYear(), mo, d);
+    if (dt - START < -180 * 864e5) dt = new Date(START.getFullYear() + 1, mo, d);
+    if (dt - START > 180 * 864e5) dt = new Date(START.getFullYear() - 1, mo, d);
+    return toISO(dt);
+  };
+  /* Itinerary layout ("11:40 Tel Aviv (TLV)", "20:20 Delhi (DEL)", the date at the right): the whole flight is one leg,
+     from the first take-off to the last landing. A time with no date of its own takes the date before it. */
+  const evs = [];
+  lines.forEach((l, i) => {
+    const m = /\b([01]?\d|2[0-3]):([0-5]\d)\b[^()]*\(([A-Z]{3})\)/.exec(l);
+    if (m) evs.push({ i, t: `${m[1].padStart(2, "0")}:${m[2]}`, code: m[3] });
+  });
+  if (evs.length >= 2) {
+    const dateRe = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b/i;
+    evs.forEach((e, k) => {
+      const m = dateRe.exec(lines.slice(e.i, k + 1 < evs.length ? evs[k + 1].i : lines.length).join(" "));
+      e.iso = m ? isoOf(+m[1], MONTHS.indexOf(m[2].slice(0, 3).toLowerCase())) : "";
+    });
+    let prev = evs.find(e => e.iso)?.iso || "";
+    evs.forEach(e => { e.iso = e.iso || prev; prev = e.iso; });
+    const first = evs[0], last = evs[evs.length - 1];
+    const gap = first.iso && last.iso ? Math.round((parseISO(last.iso) - parseISO(first.iso)) / 864e5) : 0;
+    const stops = Math.max((text.match(/layover/gi) || []).length, Math.floor(evs.length / 2) - 1);
+    return { legs: [{ dep: first.t, arr: last.t, plus: Math.max(0, gap), stops, price: pricesIn(text)[0] ?? null,
+        src: `${first.t} … ${last.t}`, codes: [first.code, last.code] }],
+      prices: pricesIn(text), dates: [...new Set([first.iso, last.iso].filter(Boolean))], itinDep: first.iso, mode: "out" };
+  }
   const legs = [];
   lines.forEach((l, i) => {
     if (/00:?00\s*-\s*23:?59/.test(l)) return;   // a site's "departure times" filter, not a flight
@@ -1444,12 +1478,8 @@ function parseFlights(raw) {
   const dates = [];
   for (const m of text.matchAll(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\s+(\d{1,2})\b/gi)) {
     const d = +(m[1] || m[4]), mo = MONTHS.indexOf((m[2] || m[3]).slice(0, 3).toLowerCase());
-    if (d < 1 || d > 31 || mo < 0 || !START) continue;
-    let dt = new Date(START.getFullYear(), mo, d);
-    if (dt - START < -180 * 864e5) dt = new Date(START.getFullYear() + 1, mo, d);
-    if (dt - START > 180 * 864e5) dt = new Date(START.getFullYear() - 1, mo, d);
-    const iso = toISO(dt);
-    if (!dates.includes(iso)) dates.push(iso);
+    const iso = isoOf(d, mo);
+    if (iso && !dates.includes(iso)) dates.push(iso);
   }
   const mode = /returning flights|return flights|select return/i.test(text) ? "ret"
     : /departing flights|top departing|select outbound|outbound flights/i.test(text) || legs.length === 1 ? "out" : "pairs";
@@ -1465,9 +1495,14 @@ function ocrCandidates(S) {
   const leaving = leg => S.ret ? `${S.ret}T${leg.dep}` : "";
   const takeoff = leg => S.out ? `${S.out}T${leg.dep}` : "";
   const homeLand = leg => S.ret ? `${addDays(S.ret, Math.max(leg.plus, leg.arr < leg.dep ? 1 : 0))}T${leg.arr}` : "";
+  /* An itinerary screenshot that doesn't start or end at Kathmandu is missing the leg that matters: leave that time blank */
+  const wrongEnd = leg => leg.codes && leg.codes[1] !== "KTM" ? leg.codes[1] : "";
+  const wrongStart = leg => leg.codes && leg.codes[0] !== "KTM" ? leg.codes[0] : "";
   L.forEach(leg => c.push(S.mode === "out"
-    ? { off: takeoff(leg), arr: landing(leg), dep: fallDep, home: "", stops: leg.stops ?? 1, src: [leg] }
-    : { off: "", arr: fallArr, dep: leaving(leg), home: homeLand(leg), stops: leg.stops ?? 1, src: [leg] }));
+    ? { off: takeoff(leg), arr: wrongEnd(leg) ? "" : landing(leg), dep: fallDep, home: "", stops: leg.stops ?? 1, src: [leg],
+        warn: wrongEnd(leg) && `This screenshot ends in ${wrongEnd(leg)}, not Kathmandu, so the landing time in Kathmandu wasn't filled in. Scroll the flight details until the last leg is visible and paste again, or type the landing time.` }
+    : { off: "", arr: fallArr, dep: wrongStart(leg) ? "" : leaving(leg), home: homeLand(leg), stops: leg.stops ?? 1, src: [leg],
+        warn: wrongStart(leg) && `This screenshot starts in ${wrongStart(leg)}, not Kathmandu, so the take-off time from Kathmandu wasn't filled in. Scroll the flight details to the first leg and paste again, or type the time.` }));
   /* A price printed on a flight's own row wins; otherwise prices go to the options in reading order */
   const rowPrices = L.some(l => l.price != null);
   c.forEach((x, k) => x.price = (rowPrices ? x.src.map(l => l.price).find(p => p != null) : S.prices[k]) ?? "");
@@ -1497,13 +1532,14 @@ function sheetHtml(S) {
       <label>Lands back home<input type="datetime-local" data-f="home" value="${x.home}" title="Landing time at your airport, in home time. Correct it if the reader got it wrong."></label>`;
   return `<section class="fl-sheet">${img}<div class="fl-ocr-head">
       ${out
-        ? `<label>Leave home on<input type="date" class="ocr-out" value="${S.out}" title="Date this flight leaves home. Landing dates add the +1 / +2 day markers to it."></label>`
-        : `<label>Leave Kathmandu on<input type="date" class="ocr-ret" value="${S.ret}" title="Date this flight takes off from Kathmandu."></label>`}
+        ? `<label>Leave home on<input type="date" class="ocr-out${S.out ? "" : " need"}" value="${S.out}" title="Date this flight leaves home. Landing dates add the +1 / +2 day markers to it."></label>`
+        : `<label>Leave Kathmandu on<input type="date" class="ocr-ret${S.ret ? "" : " need"}" value="${S.ret}" title="Date this flight takes off from Kathmandu."></label>`}
     </div>
     <p class="hint">${S.legs.length ? `Read ${plural(S.legs.length, "flight")} from the screenshot.${many ? " Choose yours below." : ""} OCR makes mistakes: check the values against the image and fix anything wrong.` : "No flight times were read from this screenshot. Type the times below, or paste a sharper or closer crop."}
       ${S.dateNote}</p>
     ${c.map((x, k) => `<div class="fl-cand fl-grid${k === sel ? " sel" : ""}" data-k="${k}">
       ${many ? `<label class="fl-pick-row"><input type="radio" name="w-sel" data-sel="${k}" ${k === sel ? "checked" : ""}> This is my flight</label>` : ""}
+      ${x.warn ? `<p class="fl-warn">${x.warn}</p>` : ""}
       ${fields(x)}
       <label>Price<input type="number" min="0" step="1" data-f="price" value="${x.price}" placeholder="optional" title="Price of this flight, if shown. The two prices are added together for the trip."></label>
       ${many ? `<div class="fl-cand-btns"><button type="button" class="fl-rm" data-rm="${k}" title="Drops this row: use it for text the reader mistook for a flight.">Remove</button></div>` : ""}
@@ -1561,7 +1597,7 @@ async function readShot(blob) {
   const mode = W.step;
   if (W.S) URL.revokeObjectURL(W.S.img);
   if (mode === "out") W.outS = null;
-  const S = { img: URL.createObjectURL(blob), reading: true, legs: [], prices: [], mode, out: FL.out || "", ret: FL.ret || "", text: "", dateNote: "", sel: 0, edit: null };
+  const S = { img: URL.createObjectURL(blob), reading: true, legs: [], prices: [], mode, out: "", ret: "", text: "", dateNote: "", sel: 0, edit: null };
   W.S = S;
   renderOcr();
   const st = $f("ocr-status");
@@ -1584,10 +1620,11 @@ async function readShot(blob) {
     if (b.prices.length > a.prices.length) p.prices = b.prices;
     if (!a.dates.length) p.dates = b.dates;
     const d = p.dates;
-    if (mode === "out") S.out = d[0] || S.out; else S.ret = d[1] || d[0] || S.ret;
+    const dep = a.itinDep || b.itinDep;   // itinerary layout: the date the flight takes off
+    if (mode === "out") S.out = dep || d[0] || S.out; else S.ret = dep || d[1] || d[0] || S.ret;
     Object.assign(S, { legs: p.legs, prices: p.prices, text: texts[0] });
     S.dateNote = d.length ? "The date was read from the screenshot. Check it."
-      : "The screenshot has no clear date, so it comes from your search above. Change it if the flight is on another day.";
+      : `No date could be read from the screenshot. Pick the day this flight ${mode === "out" ? "leaves home" : "leaves Kathmandu"}: the times fill in after that.`;
     S.reading = false;
     say("");
   } catch (e) {
