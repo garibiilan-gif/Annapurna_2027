@@ -361,7 +361,7 @@
 <main>
   <section id="tab-map">
     <div id="map"></div>
-    <p class="hint">Tap a pin for that day. Pins are approximate village locations, not a GPS track. Scroll or pinch to zoom. Map areas you have viewed while online stay available offline.</p>
+    <p class="hint">Tap a pin for that day. The line follows paths mapped in OpenStreetMap (the first day is the jeep road): hover a section for 2 seconds, or tap it, to see its day. It is not your agency's GPS track, so don't navigate by it. Scroll or pinch to zoom. Map areas you have viewed while online stay available offline.</p>
   </section>
 
   <section id="tab-plan" hidden>
@@ -485,9 +485,10 @@
   <div id="acct-body"></div>
 </dialog>
 
-<footer>Itinerary from Red Swissa Trekking Agency's 2026 package. Altitudes and times are approximate.<br>Place photos from Wikimedia Commons under Creative Commons licenses; each photo is credited on its card.<br>Banner: <a href="https://commons.wikimedia.org/wiki/File:Snowy_Annapurna_Range_-_panorama.jpg" target="_blank" rel="noopener">Snowy Annapurna Range</a> by Ali Sabbagh (CC0).</footer>
+<footer>Itinerary from Red Swissa Trekking Agency's 2026 package. Altitudes and times are approximate.<br>Route lines calculated with BRouter from © OpenStreetMap contributors data (ODbL).<br>Place photos from Wikimedia Commons under Creative Commons licenses; each photo is credited on its card.<br>Banner: <a href="https://commons.wikimedia.org/wiki/File:Snowy_Annapurna_Range_-_panorama.jpg" target="_blank" rel="noopener">Snowy Annapurna Range</a> by Ali Sabbagh (CC0).</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="route.js"></script>
 <script>
 /* ---------- Treks: the fixed plan (days, places, photos, transfers), shared by every trip that walks it.
    A new trek is one more entry here; trips (groups with their own dates) point at a trek by id. ---------- */
@@ -516,46 +517,46 @@ TREKS.annapurna = {
   /* Transfers drawn as dashed lines on the map. "hub" means the hub city, "day1" the end of day 1. */
   transfers: [
     { kind: "jeep", a: "hub", b: "day1", d: 1, label: "Day 1 jeep: Kathmandu → Besisahar", time: "6–8 h by private jeep", photo: "Jeep: Kathmandu → Besisahar", dest: "Besisahar" },
-    { kind: "flight", a: [28.7811, 83.7233], b: [28.2096, 83.9856], d: 13, label: "Day 13 flight: Jomsom → Pokhara", time: "20–25 min flight", photo: "Flight: Jomsom → Pokhara", dest: "Pokhara" },
+    { kind: "flight", a: [28.7838, 83.7305], b: [28.2096, 83.9856], d: 13, label: "Day 13 flight: Jomsom → Pokhara", time: "20–25 min flight", photo: "Flight: Jomsom → Pokhara", dest: "Pokhara" },
     { kind: "flight", a: [28.2096, 83.9856], b: "hub", d: 14, label: "Day 14 flight: Pokhara → Kathmandu", time: "25–30 min flight", t: .3, photo: "Flight: Pokhara → Kathmandu", dest: "Kathmandu" }
   ],
   mapView: [[28.5, 84.1], 9],
   days: [
-    { d: 1, from: "Kathmandu", to: "Besisahar", alt: 760, lat: 28.2306, lng: 84.3778, dist: "175–190 km (drive)", type: "drive",
+    { d: 1, from: "Kathmandu", to: "Besisahar", alt: 760, lat: 28.2313, lng: 84.3761, dist: "175–190 km (drive)", type: "drive",
       desc: "Drive to Besisahar, gateway to the circuit, through hills, river valleys, terraced fields and villages of Lamjung district.",
       rem: "Private jeep, 6–8 h. Lodge in Besisahar." },
-    { d: 2, from: "Besisahar (760 m)", to: "Bahundanda", alt: 1310, lat: 28.3317, lng: 84.4106, dist: "15–17 km",
+    { d: 2, from: "Besisahar (760 m)", to: "Bahundanda", alt: 1310, lat: 28.3431, lng: 84.4063, dist: "15–17 km",
       desc: "Trek along the Marsyangdi River past villages, terraced fields and suspension bridges up to the hilltop village of Bahundanda.",
       rem: "5–6 h. About +550 m. Lodge in Bahundanda." },
-    { d: 3, from: "Bahundanda (1,310 m)", to: "Tal", alt: 1700, lat: 28.4686, lng: 84.372, dist: "15–17 km",
+    { d: 3, from: "Bahundanda (1,310 m)", to: "Tal", alt: 1700, lat: 28.4686, lng: 84.3737, dist: "15–17 km",
       desc: "Up the Marsyangdi through forest, waterfalls and settlements, crossing suspension bridges to Tal, a riverside village under high cliffs.",
       rem: "5–7 h. About +390 m. Lodge in Tal." },
-    { d: 4, from: "Tal (1,700 m)", to: "Dharapani", alt: 1860, lat: 28.5216, lng: 84.357, dist: "8–10 km",
+    { d: 4, from: "Tal (1,700 m)", to: "Dharapani", alt: 1860, lat: 28.519, lng: 84.3584, dist: "8–10 km",
       desc: "Forest trails, rocky paths and villages with views of the Marsyangdi Valley up to Dharapani.",
       rem: "Short day, 3–5 h. About +160 m. Lodge in Dharapani." },
-    { d: 5, from: "Dharapani (1,860 m)", to: "Chame", alt: 2670, lat: 28.552, lng: 84.242, dist: "15–16 km",
+    { d: 5, from: "Dharapani (1,860 m)", to: "Chame", alt: 2670, lat: 28.5507, lng: 84.2424, dist: "15–16 km",
       desc: "Pine forest and villages with the first big Himalayan views, up to Chame, administrative center of Manang district.",
       rem: "5–6 h. About +810 m. Hot springs nearby. Lodge in Chame." },
-    { d: 6, from: "Chame (2,670 m)", to: "Upper Pisang", alt: 3300, lat: 28.6136, lng: 84.1394, dist: "13–15 km",
+    { d: 6, from: "Chame (2,670 m)", to: "Upper Pisang", alt: 3300, lat: 28.6164, lng: 84.153, dist: "13–15 km",
       desc: "Pine forest and narrow valleys with views of Annapurna II, climbing to Upper Pisang and its traditional architecture.",
       rem: "5–6 h. About +630 m. First night above 3,000 m. Lodge in Upper Pisang." },
-    { d: 7, from: "Upper Pisang (3,300 m)", to: "Manang", alt: 3540, lat: 28.6667, lng: 84.0167, dist: "15–17 km",
+    { d: 7, from: "Upper Pisang (3,300 m)", to: "Manang", alt: 3540, lat: 28.6661, lng: 84.0231, dist: "15–17 km",
       desc: "Upper trail via Ghyaru and Ngawal with views of the Annapurna range, monasteries and stone villages, ending in Manang.",
       rem: "Long day, 6–8 h. The upper trail climbs above Manang before descending, which helps acclimatization. Lodge in Manang." },
-    { d: 8, from: "Manang (3,540 m)", to: "Manang", alt: 3540, lat: 28.6667, lng: 84.0167, dist: "Optional short hike", type: "rest",
+    { d: 8, from: "Manang (3,540 m)", to: "Manang", alt: 3540, lat: 28.6661, lng: 84.0231, dist: "Optional short hike", type: "rest",
       desc: "Acclimatization day: explore the village and monasteries, hike to a viewpoint or visit Gangapurna Lake.",
       rem: "Rest day. Walk high, sleep low. Lodge in Manang." },
-    { d: 9, from: "Manang (3,540 m)", to: "Yak Kharka", alt: 4050, lat: 28.712, lng: 83.9917, dist: "9–10 km",
+    { d: 9, from: "Manang (3,540 m)", to: "Yak Kharka", alt: 4050, lat: 28.7227, lng: 83.9738, dist: "9–10 km",
       desc: "Gradual climb through alpine country and yak pastures along the upper Marsyangdi Valley to Yak Kharka.",
       rem: "3–4 h. About +510 m. First night above 4,000 m. Lodge in Yak Kharka." },
-    { d: 10, from: "Yak Kharka (4,050 m)", to: "Thorung Phedi", alt: 4540, lat: 28.783, lng: 83.956, dist: "7–8 km",
+    { d: 10, from: "Yak Kharka (4,050 m)", to: "Thorung Phedi", alt: 4540, lat: 28.7871, lng: 83.958, dist: "7–8 km",
       desc: "Rugged trail over rocky slopes to Thorung Phedi, base for the Thorung La crossing.",
       rem: "4–5 h. About +490 m. Early night before the pass. Lodge in Thorung Phedi." },
     { d: 11, from: "Thorung Phedi (4,540 m)", to: "Muktinath", alt: 3760, lat: 28.8167, lng: 83.8714, dist: "15–17 km", type: "pass",
-      pass: { name: "Thorung La", alt: 5416, lat: 28.7936, lng: 83.9378 },
+      pass: { name: "Thorung La", alt: 5416, lat: 28.7935, lng: 83.9388 },
       desc: "Cross Thorung La (5,416 m), the highest point of the circuit, then a long descent to Muktinath, a pilgrimage site for Hindus and Buddhists.",
       rem: "Hardest day, 8–10 h. Pre-dawn start. About +876 m up, then about −1,656 m down. Lodge in Muktinath." },
-    { d: 12, from: "Muktinath (3,760 m)", to: "Jomsom", alt: 2720, lat: 28.7811, lng: 83.7233, dist: "18–20 km",
+    { d: 12, from: "Muktinath (3,760 m)", to: "Jomsom", alt: 2720, lat: 28.7838, lng: 83.7305, dist: "18–20 km",
       desc: "Descend through Mustang landscapes and the dry, windswept Kali Gandaki Valley to Jomsom.",
       rem: "4–6 h. About −1,040 m. Lodge in Jomsom." },
     { d: 13, from: "Jomsom (2,720 m)", to: "Pokhara", alt: 820, lat: 28.2096, lng: 83.9856, dist: "Flight", type: "flight",
@@ -880,9 +881,11 @@ try {
     maxZoom: 15, attribution: "© OpenStreetMap contributors, SRTM | © OpenTopoMap"
   }).addTo(map);
   const at = p => p === "hub" ? [HUB.lat, HUB.lng] : p === "day1" ? [DAYS[0].lat, DAYS[0].lng] : p;
-  const trekLine = DAYS.filter(x => x.type !== "flight" && x.type !== "drive" && x.type !== "rest")
-    .flatMap(x => x.pass ? [[x.pass.lat, x.pass.lng], [x.lat, x.lng]] : [[x.lat, x.lng]]);
-  trekLine.unshift([DAYS[0].lat, DAYS[0].lng]);
+  /* The real path, day by day (route.js). Straight lines between the villages only if it's missing. */
+  const ROUTE = window.TREK_ROUTES?.[TREK.id] || {};
+  const walkDays = DAYS.filter(x => x.type !== "flight" && x.type !== "drive" && x.type !== "rest");
+  const pathOf = x => ROUTE[x.d] || [[DAYS[x.d - 2].lat, DAYS[x.d - 2].lng], ...(x.pass ? [[x.pass.lat, x.pass.lng]] : []), [x.lat, x.lng]];
+  const trekLine = walkDays.flatMap(pathOf);
   /* Cards are functions so they always show the current trip dates */
   const legCard = (f, popup = false) => () => `<div class="hover-card${popup ? " in-popup" : ""}">`
     + photoBlock(LEG_PHOTOS[f.photo], f.photo, popup) + `<b>${f.label}</b>`
@@ -898,12 +901,27 @@ try {
   /* Jeep: same treatment as the flights, in teal with a jeep badge */
   const legs = TREK.transfers.map(f => ({ ...f, a: at(f.a), b: at(f.b) }));
   legs.filter(f => f.kind === "jeep").forEach(jeep => {
-    L.polyline([jeep.a, jeep.b], { color: "#fff", weight: 8, opacity: .9 }).addTo(map);
-    legLayer(L.polyline([jeep.a, jeep.b], { color: "#0e7490", weight: 4, dashArray: "12 8" }), jeep, { sticky: true });
-    legLayer(L.marker([jeep.a[0] + (jeep.b[0] - jeep.a[0]) * .3, jeep.a[1] + (jeep.b[1] - jeep.a[1]) * .3], { keyboard: false,
+    const road = ROUTE[jeep.d] || [jeep.a, jeep.b];
+    L.polyline(road, { color: "#fff", weight: 8, opacity: .9 }).addTo(map);
+    legLayer(L.polyline(road, { color: "#0e7490", weight: 4, dashArray: "12 8" }), jeep, { sticky: true });
+    legLayer(L.marker(road[Math.floor(road.length * .3)] && ROUTE[jeep.d] ? road[Math.floor(road.length * .3)] : [jeep.a[0] + (jeep.b[0] - jeep.a[0]) * .3, jeep.a[1] + (jeep.b[1] - jeep.a[1]) * .3], { keyboard: false,
       icon: L.divIcon({ className: "plane-badge jeep-badge", html: "🚙", iconSize: [26, 26], iconAnchor: [13, 13] }) }), jeep, tipTop);
   });
-  L.polyline(trekLine, { color: "#c2410c", weight: 4 }).addTo(map);
+  /* One line per walking day, in two alternating shades so the day's end is visible. The card waits 2 s on hover. */
+  L.polyline(walkDays.map(pathOf), { color: "#fff", weight: 7, opacity: .85, interactive: false }).addTo(map);
+  walkDays.forEach((x, i) => {
+    const card = popup => () => `<div class="hover-card${popup ? " in-popup" : ""}"><b>Day ${x.d}: ${x.from.split(" (")[0]} → ${x.to}</b>`
+      + (START ? `<em class="when">📅 ${dateOf(x.d)}</em>` : "") + `<span>${howOf(x)}</span><span>⛰ Sleep at ${fmt(x.alt)} m</span>`
+      + (popup ? `<span class="links"><a href="#" onclick="goToDay(${x.d});return false">Open day ${x.d}</a></span>` : "") + `</div>`;
+    const line = L.polyline(pathOf(x), { color: i % 2 ? "#f59e0b" : "#c2410c", weight: 4 }).addTo(map);
+    const tip = L.tooltip({ direction: "top", opacity: 1, className: "place-tip" });
+    let wait;
+    const hide = () => { clearTimeout(wait); map.closeTooltip(tip); };
+    line.on("mouseover", e => { hide(); wait = setTimeout(() => map.openTooltip(tip.setLatLng(e.latlng).setContent(card(false)())), 2000); })
+      .on("mouseout", hide)
+      .bindPopup(card(true), { autoPan: false, maxWidth: 260, minWidth: 220 })
+      .on("popupopen", () => { hide(); selectWeather(PLACES[x.to], x.d); });
+  });
   /* Flights: white casing under a bold dashed line, plus a plane badge on each leg */
   const flights = legs.filter(f => f.kind === "flight");
   const planeIcon = L.divIcon({ className: "plane-badge", html: "✈", iconSize: [26, 26], iconAnchor: [13, 13] });
