@@ -323,6 +323,7 @@
   .ht-btns { margin-top: 8px; }
   .fl-raw { white-space: pre-wrap; font-size: .75rem; max-height: 220px; overflow: auto; background: var(--card); padding: 8px; border-radius: 8px; }
 </style>
+<link rel="stylesheet" href="present.css">
 </head>
 <body>
 <header>
@@ -343,6 +344,7 @@
       <button type="button" id="clear-start" hidden>Clear</button>
     </div>
     <p id="trip-summary"></p>
+    <div class="mytrip-row"><button type="button" id="present" title="Shows the plan as full-screen slides for the participants: the outgoing flight, one slide per day and the flight home. You can also save it as a PDF.">▶ Present the plan</button></div>
   </div>
   </div>
   <aside class="weather" id="weather" aria-live="polite"></aside>
@@ -2305,5 +2307,6 @@ if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 /* Offline support */
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
+<script src="present.js"></script>
 </body>
 </html>

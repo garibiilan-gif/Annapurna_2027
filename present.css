@@ -1,0 +1,50 @@
+/* Presentation mode (present.js). Slides are a fixed 1280×720 stage, scaled to the window; print is one slide per page. */
+#pr-deck { position: fixed; inset: 0; z-index: 3000; background: #0b1218; overflow: hidden; outline: none; --pr-scale: 1; }
+body.presenting { overflow: hidden; }
+.pr-stage { position: absolute; left: 50%; top: calc(50% - 30px); width: 1280px; height: 720px;
+  transform: translate(-50%, -50%) scale(var(--pr-scale)); }
+.pr-slide { display: none; position: absolute; inset: 0; width: 1280px; height: 720px; overflow: hidden; padding: 40px 56px;
+  background: #f6f3ee; color: #1c2530; font: 21px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.pr-slide.on { display: block; }
+.pr-slide header { display: block; padding: 0 0 12px; margin: 0 0 20px; background: none; color: inherit; border-bottom: 4px solid #c2410c; }
+.pr-slide header span { font-size: 20px; font-weight: 700; color: #c2410c; }
+.pr-slide h2 { margin: 2px 0 0; font-size: 40px; line-height: 1.15; color: #1d3b53; }
+.pr-cols { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 36px; align-items: start; }
+.pr-cols.one { grid-template-columns: minmax(0, 1fr); }
+.pr-slide p { margin: 0 0 10px; }
+.pr-desc { margin-top: 14px !important; }
+.pr-rem, .pr-slide small, .pr-slide .hint { color: #5d6874; font-size: 18px; }
+.pr-photos { display: flex; flex-direction: column; gap: 10px; }
+.pr-photos figure { margin: 0; }
+.pr-photos img { display: block; width: 100%; height: 300px; object-fit: cover; border-radius: 12px; background: #e9e5de; }
+.pr-photos figure:first-child:nth-last-child(2) img, .pr-photos figure:first-child:nth-last-child(2) ~ figure img { height: 245px; }
+.pr-photos figure:first-child:nth-last-child(3) img, .pr-photos figure:first-child:nth-last-child(3) ~ figure img { height: 150px; }
+.pr-photos figcaption { font-size: 12px; color: #5d6874; margin-top: 2px; }
+.pr-flight .fl-leg { font-size: 23px; margin-top: 10px; }
+.pr-flight .fl-lay { font-size: 19px; margin: 8px 0 0 24px; padding: 4px 12px; border-left: 4px solid #e2ddd4; color: #5d6874; }
+.pr-flight .fl-lay.short { border-left-color: #c2410c; color: #c2410c; }
+.pr-flight .fl-lay.bad { border-left-color: #dc2626; color: #dc2626; }
+.pr-title.on { display: flex; flex-direction: column; justify-content: center; text-align: center; background: #1d3b53; color: #fff; }
+.pr-title h2 { font-size: 64px; color: #fff; }
+.pr-title header span { color: #ffb35c; font-size: 28px; }
+.pr-big { font-size: 32px; font-weight: 700; }
+.pr-stats { display: flex; justify-content: center; gap: 16px; margin-top: 28px; }
+.pr-stats div { background: rgba(255,255,255,.12); border-radius: 12px; padding: 10px 20px; }
+.pr-stats b { display: block; font-size: 28px; }
+.pr-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: 8px; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); color: #fff; }
+.pr-bar button { font: inherit; font-size: .88rem; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.35); background: none; color: #fff; }
+.pr-bar button:disabled { opacity: .35; cursor: default; }
+.pr-count { min-width: 4.5em; text-align: center; font-size: .9rem; }
+
+@media print {
+  body.presenting { overflow: visible; margin: 0; background: none; }
+  body.presenting > *:not(#pr-deck) { display: none !important; }
+  #pr-deck { position: static; overflow: visible; background: none; }
+  #pr-deck .pr-stage { position: static; transform: none; width: auto; height: auto; }
+  #pr-deck .pr-slide { display: block; position: relative; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #pr-deck .pr-slide:last-child { break-after: auto; }
+  #pr-deck .pr-title { display: flex; }
+  #pr-deck .pr-bar { display: none; }
+}
