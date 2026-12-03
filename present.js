@@ -11,6 +11,53 @@
   const photo = (f, caption) => !f ? "" : `<figure><img src="${f.src.replace("/500px-", "/960px-")}" onerror="this.onerror=null;this.src='${f.src}'" alt="${esc(caption)}">
     <figcaption><b>${esc(caption)}</b> · Photo: ${esc(f.by)}, ${esc(f.lic)}</figcaption></figure>`;
 
+  /* A still map of one section: OpenTopoMap tiles with the path drawn over them, in one SVG so it scales and prints.
+     lines: [{ pts: [[lat, lng]…], dashed }]; marks: [{ at: [lat, lng], name }]. Tiles load when the slide is near (data-href). */
+  function mapFig(caption, w, lines, marks) {
+    const h = 290, pad = 36;
+    const merc = ([lat, lng]) => [(lng + 180) / 360 * 256,
+      (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2 * 256];   // pixels at zoom 0
+    const all = [...lines.flatMap(l => l.pts), ...marks.map(m => m.at)].map(merc);
+    const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const zoom = Math.min(13, Math.log2((w - 2 * pad) / (x1 - x0 || 1e-9)), Math.log2((h - 2 * pad) / (y1 - y0 || 1e-9)));
+    const k = 2 ** zoom, left = (x0 + x1) / 2 * k - w / 2, top = (y0 + y1) / 2 * k - h / 2;
+    const xy = p => { const [x, y] = merc(p); return [+(x * k - left).toFixed(1), +(y * k - top).toFixed(1)]; };
+    const tz = Math.round(zoom), size = 256 * 2 ** (zoom - tz);
+    let tiles = "";
+    for (let tx = Math.floor(left / size); tx * size < left + w; tx++)
+      for (let ty = Math.floor(top / size); ty * size < top + h; ty++)
+        tiles += `<image data-href="https://${"abc"[(tx + ty) % 3]}.tile.opentopomap.org/${tz}/${tx}/${ty}.png" x="${tx * size - left}" y="${ty * size - top}" width="${size + .5}" height="${size + .5}"/>`;
+    const path = (l, color, width, extra = "") => `<polyline points="${l.pts.map(p => xy(p).join(",")).join(" ")}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
+    const route = Object.values(window.TREK_ROUTES?.[TREK.id] || {}).slice(1).map(pts => path({ pts }, "#c2410c", 3, 'opacity=".4"')).join("");
+    const main = lines.map(l => path(l, "#fff", 8) + path(l, l.dashed ? "#7c3aed" : "#c2410c", 4.5, l.dashed ? 'stroke-dasharray="10 8"' : "")).join("");
+    const dots = marks.map(m => {
+      const [x, y] = xy(m.at), end = x > w * .6;
+      return `<circle cx="${x}" cy="${y}" r="6" fill="#1d3b53" stroke="#fff" stroke-width="2"/>
+        <text x="${x + (end ? -10 : 10)}" y="${y + 5}" text-anchor="${end ? "end" : "start"}">${esc(m.name)}</text>`;
+    }).join("");
+    return `<figure class="pr-map"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Map: ${esc(caption)}">${tiles}${route}${main}${dots}</svg>
+      <figcaption><b>${esc(caption)}</b> · © OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)</figcaption></figure>`;
+  }
+
+  /* The map for a trek day; w is its width in slide pixels */
+  function dayMap(x, w) {
+    const prev = x.d === 1 ? HUB : DAYS[x.d - 2];
+    const from = { at: [prev.lat, prev.lng], name: x.from.split(" (")[0] }, to = { at: [x.lat, x.lng], name: x.to };
+    if (x.type === "rest") return mapFig(x.to, w, [], [to]);
+    const saved = window.TREK_ROUTES?.[TREK.id]?.[x.d];
+    const pts = saved || [from.at, ...(x.pass ? [[x.pass.lat, x.pass.lng]] : []), to.at];
+    const marks = [from, ...(x.pass ? [{ at: [x.pass.lat, x.pass.lng], name: x.pass.name }] : []), to];
+    return mapFig(`Day ${x.d} on the map`, w, [{ pts, dashed: x.type === "flight" }], marks);
+  }
+
+  /* Starts the tile downloads for a slide's map; resolves when they have arrived (or failed) */
+  const loadMap = s => Promise.all([...(s?.querySelectorAll("image[data-href]") || [])].map(el => new Promise(done => {
+    el.addEventListener("load", done); el.addEventListener("error", done);
+    el.setAttribute("href", el.dataset.href); el.removeAttribute("data-href");
+    setTimeout(done, 8000);
+  })));
+
   const hotelLine = n => {
     if (!START) return "";
     const h = htNight(toISO(dayDate(n)));
@@ -58,7 +105,8 @@
           : "Free day in Kathmandu: rest from the flight, buy or rent gear, collect permits."
         : "Spare day in Kathmandu. It covers a weather-delayed Jomsom or Pokhara flight; if all went to plan, it's free for sightseeing.";
       list.push(slide(`${fmtDate(dayDate(n))} · ${before ? "Before the trek" : "After the trek"}`, esc(HUB.name),
-        `<p>⛰ ${fmt(HUB.alt)} m</p><p>${text}</p>${hotelLine(n)}`, photo(PHOTOS[HUB.name], HUB.name)));
+        `<p>⛰ ${fmt(HUB.alt)} m</p><p>${text}</p>${hotelLine(n)}`,
+        mapFig(HUB.name, 574, [], [{ at: [HUB.lat, HUB.lng], name: HUB.name }]) + photo(PHOTOS[HUB.name], HUB.name)));
     }
     return list;
   }
@@ -74,7 +122,8 @@
       <p>⛰ Sleep at <b>${fmt(x.alt)} m</b> · ${pt.delta}</p>
       ${pass ? `<p>🚩 Crosses <b>${pass.name}</b> at ${fmt(pass.alt)} m (${pass.delta}) · ${pass.how}</p>` : ""}
       <p class="pr-desc">${x.desc}</p><p class="pr-rem">${x.rem}</p>${hotelLine(x.d)}`;
-    const photos = (leg ? photo(LEG_PHOTOS[leg.photo], leg.label) : "")
+    const photos = dayMap(x, leg || pass ? 376 : 574)
+      + (leg ? photo(LEG_PHOTOS[leg.photo], leg.label) : "")
       + (pass ? photo(PHOTOS[pass.name], pass.name) : "")
       + photo(PHOTOS[x.to], x.to);
     return slide(`Day ${x.d}${START ? ` · ${dateOf(x.d)}` : ""}${kind ? ` · ${kind}` : ""}`,
@@ -105,6 +154,7 @@
     at = Math.max(0, Math.min(slides.length - 1, i));
     slides.forEach((s, k) => s.classList.toggle("on", k === at));
     fit(slides[at]);
+    [at - 1, at, at + 1].forEach(k => loadMap(slides[k]));
     deck.querySelector(".pr-count").textContent = `${at + 1} / ${slides.length}`;
     deck.querySelector('[data-pr="prev"]').disabled = at === 0;
     deck.querySelector('[data-pr="next"]').disabled = at === slides.length - 1;
@@ -162,10 +212,10 @@
 
   /* Printing shows every slide, so each one needs the same shrink-to-fit first */
   async function print() {
-    await Promise.all([...deck.querySelectorAll("img")].map(i => i.decode().catch(() => {})));
+    await Promise.all([...slides.map(loadMap), ...[...deck.querySelectorAll("img")].map(i => i.decode().catch(() => {}))]);
     window.print();
   }
-  window.addEventListener("beforeprint", () => { if (deck) { deck.classList.add("pr-all"); slides.forEach(fit); } });
+  window.addEventListener("beforeprint", () => { if (deck) { deck.classList.add("pr-all"); slides.forEach(s => { loadMap(s); fit(s); }); } });
   window.addEventListener("afterprint", () => deck?.classList.remove("pr-all"));
   window.addEventListener("resize", scale);
   document.addEventListener("keydown", e => {
