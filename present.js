@@ -120,6 +120,7 @@
     const how = leg ? `${trekInfo(x)[1]} · ⏱ ${leg.time}` : pt.how;
     const body = `<p>${how}</p>
       <p>⛰ Sleep at <b>${fmt(x.alt)} m</b> · ${pt.delta}</p>
+      ${x.up == null ? "" : `<p>${climbOf(x)}</p>`}
       ${pass ? `<p>🚩 Crosses <b>${pass.name}</b> at ${fmt(pass.alt)} m (${pass.delta}) · ${pass.how}</p>` : ""}
       <p class="pr-desc">${x.desc}</p><p class="pr-rem">${x.rem}</p>${hotelLine(x.d)}`;
     const photos = dayMap(x, leg || pass ? 376 : 574)
