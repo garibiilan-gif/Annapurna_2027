@@ -8,7 +8,7 @@
   const chosen = () => FL.options.find(o => flKey(o) === FL.chosen);
   const when = dt => `${fmtDate(dt)}, ${fmtTime(dt)}`;
 
-  const photo = (f, caption) => !f ? "" : `<figure><img src="${f.src}" alt="${esc(caption)}">
+  const photo = (f, caption) => !f ? "" : `<figure><img src="${f.src.replace("/500px-", "/960px-")}" onerror="this.onerror=null;this.src='${f.src}'" alt="${esc(caption)}">
     <figcaption><b>${esc(caption)}</b> · Photo: ${esc(f.by)}, ${esc(f.lic)}</figcaption></figure>`;
 
   const hotelLine = n => {

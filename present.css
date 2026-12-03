@@ -9,16 +9,19 @@ body.presenting { overflow: hidden; }
 .pr-slide header { display: block; padding: 0 0 12px; margin: 0 0 20px; background: none; color: inherit; border-bottom: 4px solid #c2410c; }
 .pr-slide header span { font-size: 20px; font-weight: 700; color: #c2410c; }
 .pr-slide h2 { margin: 2px 0 0; font-size: 40px; line-height: 1.15; color: #1d3b53; }
-.pr-cols { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 36px; align-items: start; }
+.pr-cols { display: grid; grid-template-columns: minmax(0, 1fr) 690px; gap: 36px; align-items: start; }
 .pr-cols.one { grid-template-columns: minmax(0, 1fr); }
 .pr-slide p { margin: 0 0 10px; }
 .pr-desc { margin-top: 14px !important; }
 .pr-rem, .pr-slide small, .pr-slide .hint { color: #5d6874; font-size: 18px; }
 .pr-photos { display: flex; flex-direction: column; gap: 10px; }
-.pr-photos figure { margin: 0; }
-.pr-photos img { display: block; width: 100%; height: 300px; object-fit: cover; border-radius: 12px; background: #e9e5de; }
-.pr-photos figure:first-child:nth-last-child(2) img, .pr-photos figure:first-child:nth-last-child(2) ~ figure img { height: 245px; }
-.pr-photos figure:first-child:nth-last-child(3) img, .pr-photos figure:first-child:nth-last-child(3) ~ figure img { height: 150px; }
+.pr-photos figure { margin: 0; min-width: 0; }
+.pr-photos img { display: block; width: 100%; height: 450px; object-fit: cover; border-radius: 12px; background: #e9e5de; }
+/* Two photos (jeep, pass and flight days) sit side by side under the text, so both can be large */
+.pr-cols:has(figure + figure) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.pr-cols:has(figure + figure) .pr-photos { flex-direction: row; gap: 20px; }
+.pr-cols:has(figure + figure) figure { flex: 1; }
+.pr-cols:has(figure + figure) img { height: 290px; }
 .pr-photos figcaption { font-size: 12px; color: #5d6874; margin-top: 2px; }
 .pr-flight .fl-leg { font-size: 23px; margin-top: 10px; }
 .pr-flight .fl-lay { font-size: 19px; margin: 8px 0 0 24px; padding: 4px 12px; border-left: 4px solid #e2ddd4; color: #5d6874; }
